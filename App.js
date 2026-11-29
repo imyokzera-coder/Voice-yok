@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   StyleSheet, Text, View, TextInput, SafeAreaView, ScrollView,
   Platform, Clipboard, Alert, Animated, TouchableOpacity, Vibration,
-  Image, Modal, Dimensions, Pressable, StatusBar, PanResponder
+  Image, Modal, Dimensions, Pressable, StatusBar, PanResponder, FlatList, KeyboardAvoidingView
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAudioRecorder, AudioModule, RecordingPresets, useAudioPlayer } from 'expo-audio';
@@ -14,16 +14,9 @@ const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
 
 const COLORS = {
-  bg: '#0b0b0f',
-  card: '#14141a',
-  card2: '#1c1c24',
-  border: '#2a2a35',
-  primary: '#4f8cff',
-  green: '#23a559',
-  red: '#e74c3c',
-  text: '#f0f0f5',
-  muted: '#8b8b9a',
-  pill: '#3f3f46',
+  bg: '#0b0b0f', card: '#14141a', card2: '#1c1c24', border: '#2a2a35',
+  primary: '#4f8cff', green: '#23a559', red: '#e74c3c', text: '#f0f0f5',
+  muted: '#8b8b9a', pill: '#3f3f46', bubbleMe: '#1a3a6a', bubbleOther: '#1c1c24',
 };
 
 const LANG = {
@@ -41,12 +34,14 @@ const LANG = {
     newNick: 'Новый ник', callsign: 'Позывной', connected: 'Подключено', you: 'ВЫ',
     peer: 'Собеседник', connectedShort: 'Подключён', waiting: 'Ожидание...', youShort: 'Вы',
     cancel: 'Отмена', save: 'Сохранить', deleteQ: 'Удалить?', deleteW: 'Удалить',
-    privateWip: 'Личный чат (в разработке)', sent: 'Отправлено', nameTaken: 'Название уже занято',
+    privateWip: 'Личный чат', sent: 'Отправлено', nameTaken: 'Название уже занято',
     micErr: 'Нет доступа к микрофону', galErr: 'Нужен доступ к галерее', callErr: 'Ошибка звонка',
     noContacts: 'Нет друзей для приглашения', newChat: 'Новый чат',
     newGroup: 'Новая группа', search: 'Поиск по ID...', writeMsg: 'Сообщение...', send: 'Отправить',
     personalChat: 'Личный чат', createGroup: 'Создать группу', groupName: 'Название группы',
-    friendId: 'ID друга',
+    friendId: 'ID друга', deleteChat: 'Удалить чат', deleteChatQ: 'Удалить этот чат?',
+    voiceMsg: 'Голосовое сообщение', holdToRecord: 'Удерживайте для записи',
+    noMessages: 'Нет сообщений. Напишите первое!', back: 'Назад',
   },
   en: {
     settings: 'Settings', server: 'SERVER', currentIp: 'Current IP', saveIp: 'Save IP',
@@ -62,12 +57,14 @@ const LANG = {
     newNick: 'New nick', callsign: 'Callsign', connected: 'Connected', you: 'YOU',
     peer: 'Peer', connectedShort: 'Connected', waiting: 'Waiting...', youShort: 'You',
     cancel: 'Cancel', save: 'Save', deleteQ: 'Delete?', deleteW: 'Delete',
-    privateWip: 'Private chat (WIP)', sent: 'Sent', nameTaken: 'Name taken',
+    privateWip: 'Private chat', sent: 'Sent', nameTaken: 'Name taken',
     micErr: 'No microphone access', galErr: 'Need gallery access', callErr: 'Call error',
     noContacts: 'No friends to invite', newChat: 'New chat',
     newGroup: 'New group', search: 'Search by ID...', writeMsg: 'Message...', send: 'Send',
     personalChat: 'Personal chat', createGroup: 'Create group', groupName: 'Group name',
-    friendId: 'Friend ID',
+    friendId: 'Friend ID', deleteChat: 'Delete chat', deleteChatQ: 'Delete this chat?',
+    voiceMsg: 'Voice message', holdToRecord: 'Hold to record',
+    noMessages: 'No messages. Send the first one!', back: 'Back',
   },
 };
 
@@ -101,21 +98,13 @@ const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
   const pos = useRef({ x: 0, y: 0 });
   const start = useRef({ x: 0, y: 0 });
   const moved = useRef(false);
-
-  const minX = -(width - 170);
-  const maxX = 10;
-  const minY = -(height - 240);
-  const maxY = 90;
+  const minX = -(width - 170); const maxX = 10; const minY = -(height - 240); const maxY = 90;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 3 || Math.abs(g.dy) > 3,
-      onPanResponderGrant: (_, g) => {
-        start.current = { x: pos.current.x, y: pos.current.y };
-        moved.current = false;
-      },
+      onPanResponderGrant: (_, g) => { start.current = { x: pos.current.x, y: pos.current.y }; moved.current = false; },
       onPanResponderMove: (_, g) => {
         const nx = clamp(start.current.x + g.dx, minX, maxX);
         const ny = clamp(start.current.y + g.dy, minY, maxY);
@@ -123,17 +112,11 @@ const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
         if (Math.abs(g.dx) > 5 || Math.abs(g.dy) > 5) moved.current = true;
         pan.setValue({ x: nx, y: ny });
       },
-      onPanResponderRelease: () => {
-        if (!moved.current) onOpen();
-      },
+      onPanResponderRelease: () => { if (!moved.current) onOpen(); },
     })
   ).current;
-
   return (
-    <Animated.View
-      style={[mcStyles.wrap, { transform: [{ translateX: pan.x }, { translateY: pan.y }] }]}
-      {...panResponder.panHandlers}
-    >
+    <Animated.View style={[mcStyles.wrap, { transform: [{ translateX: pan.x }, { translateY: pan.y }] }]} {...panResponder.panHandlers}>
       <TouchableOpacity style={mcStyles.cell} onPress={onOpen} activeOpacity={0.7}>
         <Ionicons name="call" size={15} color="#fff" />
         <Text style={mcStyles.timer}>{duration}</Text>
@@ -151,21 +134,7 @@ const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
 };
 
 const mcStyles = StyleSheet.create({
-  wrap: {
-    position: 'absolute',
-    right: 14,
-    bottom: 170,
-    flexDirection: 'row',
-    backgroundColor: COLORS.pill,
-    borderRadius: 14,
-    overflow: 'hidden',
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-    zIndex: 60,
-  },
+  wrap: { position: 'absolute', right: 14, bottom: 170, flexDirection: 'row', backgroundColor: COLORS.pill, borderRadius: 14, overflow: 'hidden', elevation: 10, zIndex: 60 },
   cell: { paddingHorizontal: 14, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   divider: { width: 1, backgroundColor: 'rgba(255,255,255,0.15)' },
   timer: { color: '#fff', fontSize: 10, fontWeight: '700', marginTop: 2 },
@@ -183,6 +152,7 @@ export default function App() {
   const [contacts, setContacts] = useState([]);
   const [searchId, setSearchId] = useState('');
   const [activeChat, setActiveChat] = useState(null);
+  const [privateMessages, setPrivateMessages] = useState({});
   const [msg, setMsg] = useState('');
   const [lobbies, setLobbies] = useState([]);
   const [roomCode, setRoomCode] = useState('');
@@ -207,6 +177,8 @@ export default function App() {
   const [groupName, setGroupName] = useState('');
   const [showPersonalModal, setShowPersonalModal] = useState(false);
   const [personalId, setPersonalId] = useState('');
+  const [chatVoiceRecording, setChatVoiceRecording] = useState(false);
+  const [chatVoiceDuration, setChatVoiceDuration] = useState(0);
 
   const [language, setLanguage] = useState('ru');
   const [connectionType, setConnectionType] = useState('p2p');
@@ -222,7 +194,9 @@ export default function App() {
   const recordTimer = useRef(null);
   const callTimer = useRef(null);
   const testTimer = useRef(null);
+  const chatVoiceTimer = useRef(null);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const chatVoiceRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const player = useAudioPlayer();
   const testRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const testPlayer = useAudioPlayer();
@@ -230,6 +204,7 @@ export default function App() {
   const clickReady = useRef(false);
   const clickBusy = useRef(false);
   const lastClickAt = useRef(0);
+  const chatFlatListRef = useRef(null);
 
   const playClick = useCallback(() => {
     if (!clickReady.current) return;
@@ -246,33 +221,19 @@ export default function App() {
       try {
         const savedIp = await AsyncStorage.getItem('@vy_ip');
         if (savedIp) { setServerIp(savedIp); setTempIp(savedIp); }
-
         let savedCallsign = await AsyncStorage.getItem('@vy_callsign');
-        if (!savedCallsign) {
-          savedCallsign = generateCallsign();
-          await AsyncStorage.setItem('@vy_callsign', savedCallsign);
-        }
+        if (!savedCallsign) { savedCallsign = generateCallsign(); await AsyncStorage.setItem('@vy_callsign', savedCallsign); }
         setMyLocalIp(savedCallsign);
-
         let code = await AsyncStorage.getItem('@vy_code');
-        if (!code) {
-          code = 'YOK' + Math.random().toString(36).substring(2, 7).toUpperCase();
-          await AsyncStorage.setItem('@vy_code', code);
-        }
+        if (!code) { code = 'YOK' + Math.random().toString(36).substring(2, 7).toUpperCase(); await AsyncStorage.setItem('@vy_code', code); }
         setUserCode(code);
-
-        const savedName = await AsyncStorage.getItem('@vy_name');
-        if (savedName) setName(savedName);
-        const savedAvatar = await AsyncStorage.getItem('@vy_avatar');
-        if (savedAvatar) setAvatar(savedAvatar);
-        const savedContacts = await AsyncStorage.getItem('@vy_contacts');
-        if (savedContacts) setContacts(JSON.parse(savedContacts));
-        const savedLobbies = await AsyncStorage.getItem('@vy_lobbies');
-        if (savedLobbies) setLobbies(JSON.parse(savedLobbies));
-        const savedLang = await AsyncStorage.getItem('@vy_language');
-        if (savedLang) setLanguage(savedLang);
-        const savedConn = await AsyncStorage.getItem('@vy_connection_type');
-        if (savedConn) setConnectionType(savedConn);
+        const savedName = await AsyncStorage.getItem('@vy_name'); if (savedName) setName(savedName);
+        const savedAvatar = await AsyncStorage.getItem('@vy_avatar'); if (savedAvatar) setAvatar(savedAvatar);
+        const savedContacts = await AsyncStorage.getItem('@vy_contacts'); if (savedContacts) setContacts(JSON.parse(savedContacts));
+        const savedLobbies = await AsyncStorage.getItem('@vy_lobbies'); if (savedLobbies) setLobbies(JSON.parse(savedLobbies));
+        const savedLang = await AsyncStorage.getItem('@vy_language'); if (savedLang) setLanguage(savedLang);
+        const savedConn = await AsyncStorage.getItem('@vy_connection_type'); if (savedConn) setConnectionType(savedConn);
+        const savedMsgs = await AsyncStorage.getItem('@vy_private_messages'); if (savedMsgs) setPrivateMessages(JSON.parse(savedMsgs));
       } catch (e) {}
     })();
   }, []);
@@ -282,8 +243,7 @@ export default function App() {
     (async () => {
       try {
         await clickPlayer.replace(CLICK_SOUND);
-        clickPlayer.volume = 0;
-        clickPlayer.play();
+        clickPlayer.volume = 0; clickPlayer.play();
         setTimeout(() => {
           if (cancelled) return;
           try { clickPlayer.pause(); clickPlayer.volume = 1; clickReady.current = true; } catch (e) {}
@@ -294,27 +254,31 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isInCall) {
-      callTimer.current = setInterval(() => setCallDuration(p => p + 1), 1000);
-    } else {
-      clearInterval(callTimer.current);
-      setCallDuration(0);
-    }
+    if (isInCall) { callTimer.current = setInterval(() => setCallDuration(p => p + 1), 1000); }
+    else { clearInterval(callTimer.current); setCallDuration(0); }
     return () => clearInterval(callTimer.current);
   }, [isInCall]);
 
-  const formatTime = (s) =>
-    `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+  const formatTime = (s) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
 
   const showConnectionToast = (message, type = 'success') => {
     setConnectionToast({ message, type });
     setTimeout(() => setConnectionToast(null), 2500);
   };
 
-  const copyToClipboard = (text) => {
-    playClick();
-    Clipboard.setString(text);
-    showConnectionToast(t.copied);
+  const copyToClipboard = (text) => { playClick(); Clipboard.setString(text); showConnectionToast(t.copied); };
+
+  const savePrivateMessages = async (newMsgs) => {
+    setPrivateMessages(newMsgs);
+    try { await AsyncStorage.setItem('@vy_private_messages', JSON.stringify(newMsgs)); } catch (e) {}
+  };
+
+  const updateContactLastMsg = (code, lastMsg, time) => {
+    setContacts(prev => {
+      const updated = prev.map(c => c.code === code ? { ...c, lastMsg, time } : c);
+      AsyncStorage.setItem('@vy_contacts', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const testMic = async () => {
@@ -323,20 +287,15 @@ export default function App() {
       clearInterval(testTimer.current);
       try { await testRecorder.stop(); } catch (e) {}
       setTestRecording(false);
-      const dur = testDuration;
-      setTestDuration(0);
-      if (dur > 0 && testRecorder.uri) {
-        try { await testPlayer.replace({ uri: testRecorder.uri }); await testPlayer.play(); } catch (e) {}
-      }
+      const dur = testDuration; setTestDuration(0);
+      if (dur > 0 && testRecorder.uri) { try { await testPlayer.replace({ uri: testRecorder.uri }); await testPlayer.play(); } catch (e) {} }
     } else {
       const status = await AudioModule.requestRecordingPermissionsAsync();
       if (!status.granted) { Alert.alert(t.micErr); return; }
       try { await testRecorder.stop(); } catch (e) {}
       await AudioModule.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-      await testRecorder.prepareToRecordAsync();
-      testRecorder.record();
-      setTestRecording(true);
-      setTestDuration(0);
+      await testRecorder.prepareToRecordAsync(); testRecorder.record();
+      setTestRecording(true); setTestDuration(0);
       testTimer.current = setInterval(() => setTestDuration(p => p + 1), 1000);
       setTimeout(() => {
         setTestRecording(prev => {
@@ -344,11 +303,7 @@ export default function App() {
             clearInterval(testTimer.current);
             try { testRecorder.stop(); } catch (e) {}
             setTestDuration(0);
-            if (testRecorder.uri) {
-              setTimeout(async () => {
-                try { await testPlayer.replace({ uri: testRecorder.uri }); await testPlayer.play(); } catch (e) {}
-              }, 300);
-            }
+            if (testRecorder.uri) { setTimeout(async () => { try { await testPlayer.replace({ uri: testRecorder.uri }); await testPlayer.play(); } catch (e) {} }, 300); }
             return false;
           }
           return prev;
@@ -366,15 +321,9 @@ export default function App() {
       ws.current = new WebSocket(`ws://${serverIp}:3000`);
       ws.current.onopen = () => ws.current.send(JSON.stringify({ action: 'join', room: targetRoom, user: name }));
       ws.current.onmessage = (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          if (data.action === 'signal') handleSignal(data.payload);
-        } catch (err) {}
+        try { const data = JSON.parse(e.data); if (data.action === 'signal') handleSignal(data.payload); } catch (err) {}
       };
-      return () => {
-        if (ws.current) ws.current.close();
-        if (peerConnection.current) peerConnection.current.close();
-      };
+      return () => { if (ws.current) ws.current.close(); if (peerConnection.current) peerConnection.current.close(); };
     }
   }, [screen, roomCode, activeChat, serverIp]);
 
@@ -398,9 +347,7 @@ export default function App() {
     peerConnection.current = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
     stream.getTracks().forEach(t => peerConnection.current.addTrack(t, stream));
     peerConnection.current.onicecandidate = (ev) => {
-      if (ev.candidate && ws.current) {
-        ws.current.send(JSON.stringify({ action: 'signal', room: roomCode || `private_${activeChat?.code}`, payload: { candidate: ev.candidate } }));
-      }
+      if (ev.candidate && ws.current) ws.current.send(JSON.stringify({ action: 'signal', room: roomCode || `private_${activeChat?.code}`, payload: { candidate: ev.candidate } }));
     };
     peerConnection.current.ontrack = (ev) => setRemoteStream(ev.streams[0]);
   };
@@ -414,11 +361,7 @@ export default function App() {
       const offer = await peerConnection.current.createOffer();
       await peerConnection.current.setLocalDescription(offer);
       ws.current?.send(JSON.stringify({ action: 'signal', room: roomCode || `private_${activeChat?.code}`, payload: { type: 'offer', signal: offer } }));
-    } catch (e) {
-      Alert.alert(t.callErr, e.message);
-      setIsInCall(false);
-      setScreen(roomCode ? 'room' : 'privateChat');
-    }
+    } catch (e) { Alert.alert(t.callErr, e.message); setIsInCall(false); setScreen(roomCode ? 'room' : 'privateChat'); }
   };
 
   const endCall = () => {
@@ -431,8 +374,7 @@ export default function App() {
 
   const toggleMute = () => {
     playClick();
-    const next = !myMicOn;
-    setMyMicOn(next);
+    const next = !myMicOn; setMyMicOn(next);
     try { localStream.current?.getAudioTracks().forEach(t => { t.enabled = next; }); } catch (e) {}
   };
 
@@ -457,31 +399,51 @@ export default function App() {
     if (!isRecording) return;
     playClick(); clearInterval(recordTimer.current);
     try { await audioRecorder.stop(); } catch (e) {}
-    const duration = recordDuration;
-    setIsRecording(false); setRecordDuration(0);
+    const duration = recordDuration; setIsRecording(false); setRecordDuration(0);
     if (duration < 1) return;
   };
+
+  // Голосовое в чате
+  const chatVoicePressIn = async () => {
+    Vibration.vibrate(10);
+    if (!(await requestPermission())) return;
+    try { await chatVoiceRecorder.stop(); } catch (e) {}
+    await AudioModule.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+    await chatVoiceRecorder.prepareToRecordAsync();
+    chatVoiceRecorder.record();
+    setChatVoiceRecording(true);
+    setChatVoiceDuration(0);
+    chatVoiceTimer.current = setInterval(() => setChatVoiceDuration(p => p + 1), 1000);
+  };
+
+  const chatVoicePressOut = async () => {
+    if (!chatVoiceRecording) return;
+    clearInterval(chatVoiceTimer.current);
+    try { await chatVoiceRecorder.stop(); } catch (e) {}
+    const duration = chatVoiceDuration;
+    setChatVoiceRecording(false); setChatVoiceDuration(0);
+    if (duration < 1 || !activeChat) return;
+    const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const voiceMsg = { id: Date.now().toString(), text: `${t.voiceMsg} ${formatTime(duration)}`, sender: 'me', time, isVoice: true, uri: chatVoiceRecorder.uri, duration };
+    const chatId = activeChat.code;
+    const currentMsgs = privateMessages[chatId] || [];
+    const newMsgs = { ...privateMessages, [chatId]: [...currentMsgs, voiceMsg] };
+    savePrivateMessages(newMsgs);
+    updateContactLastMsg(chatId, `🎤 ${formatTime(duration)}`, time);
+    setTimeout(() => { try { player.replace({ uri: chatVoiceRecorder.uri }); player.play(); } catch (e) {} }, 300);
+  };
+
+  const playVoice = async (uri) => { try { await player.replace({ uri }); await player.play(); } catch (e) {} };
 
   const pickAvatar = async () => {
     playClick();
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert(t.galErr); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.8,
-    });
-    if (!result.canceled && result.assets?.[0]?.uri) {
-      setAvatar(result.assets[0].uri);
-      await AsyncStorage.setItem('@vy_avatar', result.assets[0].uri);
-    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+    if (!result.canceled && result.assets?.[0]?.uri) { setAvatar(result.assets[0].uri); await AsyncStorage.setItem('@vy_avatar', result.assets[0].uri); }
   };
 
-  const saveIp = async () => {
-    playClick();
-    await AsyncStorage.setItem('@vy_ip', tempIp);
-    setServerIp(tempIp);
-    setMyLocalIp(tempIp);
-    showConnectionToast(t.copied + ': ' + tempIp);
-  };
+  const saveIp = async () => { playClick(); await AsyncStorage.setItem('@vy_ip', tempIp); setServerIp(tempIp); setMyLocalIp(tempIp); showConnectionToast(t.copied + ': ' + tempIp); };
 
   const addContact = async () => {
     playClick();
@@ -489,7 +451,7 @@ export default function App() {
     if (!id) return Alert.alert(t.enterId);
     if (id === userCode) return Alert.alert(t.cannotAddSelf);
     if (contacts.some(c => c.code === id)) return Alert.alert(t.alreadyAdded);
-    const newC = { code: id, name: id, lastMsg: 'Contact added', time: 'now', online: true };
+    const newC = { code: id, name: id, lastMsg: language === 'ru' ? 'Контакт добавлен' : 'Contact added', time: language === 'ru' ? 'сейчас' : 'now', online: true };
     const updated = [newC, ...contacts];
     setContacts(updated);
     await AsyncStorage.setItem('@vy_contacts', JSON.stringify(updated));
@@ -506,9 +468,7 @@ export default function App() {
     const updated = [newContact, ...contacts];
     setContacts(updated);
     AsyncStorage.setItem('@vy_contacts', JSON.stringify(updated));
-    setShowPersonalModal(false);
-    setPersonalId('');
-    setShowChatMenu(false);
+    setShowPersonalModal(false); setPersonalId(''); setShowChatMenu(false);
     openPrivateChat(newContact);
   };
 
@@ -524,36 +484,52 @@ export default function App() {
     setLobbies(updated);
     await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updated));
     setRoomCode(id); setRoomName(title); setRoomMinimized(false); setShowCreateModal(false); setScreen('room');
-    showConnectionToast(`${t.rooms} • ${myLocalIp}`);
+    showConnectionToast(`${title} • ${myLocalIp}`);
   };
 
-  const joinLobby = (lobby) => {
-    playClick();
-    setRoomCode(lobby.id); setRoomName(lobby.title); setRoomMinimized(false); setScreen('room');
-    showConnectionToast(`${lobby.title} • ${lobby.ip}`);
+  const joinLobby = (lobby) => { playClick(); setRoomCode(lobby.id); setRoomName(lobby.title); setRoomMinimized(false); setScreen('room'); showConnectionToast(`${lobby.title} • ${lobby.ip}`); };
+
+  const deleteLobby = async (id) => { playClick(); const updated = lobbies.filter(l => l.id !== id); setLobbies(updated); await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updated)); };
+
+  const saveName = async () => { const trimmed = newNameInput.trim(); if (!trimmed) return; playClick(); setName(trimmed); await AsyncStorage.setItem('@vy_name', trimmed); setShowNameModal(false); setNewNameInput(''); };
+
+  const inviteFriend = (friend) => { playClick(); setShowInviteModal(false); showConnectionToast(`${t.sent}: ${friend.name}`); };
+
+  const deleteChat = async () => {
+    if (!activeChat) return;
+    Alert.alert(t.deleteChat, t.deleteChatQ, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: t.deleteW,
+        style: 'destructive',
+        onPress: async () => {
+          playClick();
+          const newMsgs = { ...privateMessages };
+          delete newMsgs[activeChat.code];
+          savePrivateMessages(newMsgs);
+          const updatedContacts = contacts.filter(c => c.code !== activeChat.code);
+          setContacts(updatedContacts);
+          await AsyncStorage.setItem('@vy_contacts', JSON.stringify(updatedContacts));
+          setActiveChat(null);
+          setScreen('main');
+          setTab('chat');
+        }
+      }
+    ]);
   };
 
-  const deleteLobby = async (id) => {
+  const sendChatMessage = () => {
+    if (!msg.trim() || !activeChat) return;
     playClick();
-    const updated = lobbies.filter(l => l.id !== id);
-    setLobbies(updated);
-    await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updated));
-  };
-
-  const saveName = async () => {
-    const trimmed = newNameInput.trim();
-    if (!trimmed) return;
-    playClick();
-    setName(trimmed);
-    await AsyncStorage.setItem('@vy_name', trimmed);
-    setShowNameModal(false);
-    setNewNameInput('');
-  };
-
-  const inviteFriend = (friend) => {
-    playClick();
-    setShowInviteModal(false);
-    showConnectionToast(`${t.sent}: ${friend.name}`);
+    const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const textMsg = { id: Date.now().toString(), text: msg, sender: 'me', time, isVoice: false };
+    const chatId = activeChat.code;
+    const currentMsgs = privateMessages[chatId] || [];
+    const newMsgs = { ...privateMessages, [chatId]: [...currentMsgs, textMsg] };
+    savePrivateMessages(newMsgs);
+    updateContactLastMsg(chatId, msg, time);
+    setMsg('');
+    setTimeout(() => { if (chatFlatListRef.current) chatFlatListRef.current.scrollToEnd({ animated: true }); }, 100);
   };
 
   // ====================== SCREENS ======================
@@ -581,7 +557,6 @@ export default function App() {
             </View>
             <SmoothButton style={styles.primaryBtn} onPress={saveIp}><Text style={styles.primaryBtnText}>{t.saveIp}</Text></SmoothButton>
           </View>
-
           <Text style={[styles.sectionLabel, { marginTop: 24 }]}>{t.micTest}</Text>
           <View style={styles.card}>
             <Text style={{ color: COLORS.muted, fontSize: 13, marginBottom: 12 }}>{t.micTestDesc}</Text>
@@ -590,7 +565,6 @@ export default function App() {
               <Text style={styles.primaryBtnText}>{testRecording ? `${t.recording}... ${testDuration}s` : t.micTest}</Text>
             </SmoothButton>
           </View>
-
           <Text style={[styles.sectionLabel, { marginTop: 24 }]}>{t.language}</Text>
           <View style={styles.card}>
             <TouchableOpacity style={[styles.settingsRow, language === 'ru' && { backgroundColor: COLORS.card2 }]} onPress={() => saveLanguage('ru')}>
@@ -602,7 +576,6 @@ export default function App() {
               {language === 'en' && <Ionicons name="checkmark" size={20} color={COLORS.green} />}
             </TouchableOpacity>
           </View>
-
           <Text style={[styles.sectionLabel, { marginTop: 24 }]}>{t.connectionType}</Text>
           <View style={styles.card}>
             <TouchableOpacity style={[styles.settingsRow, connectionType === 'p2p' && { backgroundColor: COLORS.card2 }]} onPress={() => saveConnectionType('p2p')}>
@@ -657,9 +630,105 @@ export default function App() {
     );
   }
 
+  // ЛИЧНЫЙ ЧАТ — полноценный
+  if (screen === 'privateChat' && activeChat) {
+    const chatId = activeChat.code;
+    const chatMsgs = privateMessages[chatId] || [];
+
+    return (
+      <SafeAreaView style={styles.container}>
+        {connectionToast && (
+          <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? COLORS.green : COLORS.red }]}>
+            <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
+          </View>
+        )}
+        <View style={styles.chatHeader}>
+          <SmoothButton onPress={() => { setScreen('main'); setActiveChat(null); }}>
+            <Ionicons name="chevron-back" size={24} color={COLORS.text} />
+          </SmoothButton>
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={styles.headerTitle}>{activeChat.name}</Text>
+            <Text style={{ color: COLORS.muted, fontSize: 11 }}>{activeChat.code}</Text>
+          </View>
+          <SmoothButton onPress={startCall} style={{ marginRight: 6 }}>
+            <Ionicons name="call" size={20} color={COLORS.green} />
+          </SmoothButton>
+          <SmoothButton onPress={deleteChat}>
+            <Ionicons name="trash-outline" size={20} color={COLORS.red} />
+          </SmoothButton>
+        </View>
+
+        <FlatList
+          ref={chatFlatListRef}
+          data={chatMsgs}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+          ListEmptyComponent={
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 60 }}>
+              <Text style={{ color: COLORS.muted, fontSize: 14 }}>{t.noMessages}</Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={[styles.msgBubble, item.sender === 'me' ? styles.msgMe : styles.msgOther]}>
+              {item.isVoice ? (
+                <TouchableOpacity onPress={() => playVoice(item.uri)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ backgroundColor: COLORS.primary, width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' }}>
+                    <Ionicons name="play" size={14} color="#fff" />
+                  </View>
+                  <View>
+                    <Text style={styles.msgText}>{t.voiceMsg}</Text>
+                    <Text style={{ color: COLORS.muted, fontSize: 11 }}>{item.duration ? formatTime(item.duration) : '00:00'}</Text>
+                  </View>
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.msgText}>{item.text}</Text>
+              )}
+              <Text style={styles.msgTime}>{item.time}</Text>
+            </View>
+          )}
+        />
+
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
+          <View style={styles.chatInputBar}>
+            <TextInput
+              style={styles.chatTextInput}
+              placeholder={t.writeMsg}
+              placeholderTextColor={COLORS.muted}
+              value={msg}
+              onChangeText={setMsg}
+              multiline
+              maxLength={500}
+            />
+            {msg.trim() ? (
+              <SmoothButton style={styles.sendTextBtn} onPress={sendChatMessage}>
+                <Ionicons name="send" size={20} color="#fff" />
+              </SmoothButton>
+            ) : (
+              <TouchableOpacity
+                onPressIn={chatVoicePressIn}
+                onPressOut={chatVoicePressOut}
+                activeOpacity={0.7}
+                style={[styles.sendVoiceBtn, chatVoiceRecording && { backgroundColor: COLORS.red }]}
+              >
+                <Ionicons name={chatVoiceRecording ? "mic" : "mic-outline"} size={22} color="#fff" />
+              </TouchableOpacity>
+            )}
+          </View>
+        </KeyboardAvoidingView>
+
+        {chatVoiceRecording && (
+          <View style={styles.recordingIndicator}>
+            <View style={styles.recordingDot} />
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{t.recording} {formatTime(chatVoiceDuration)}</Text>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
+
   if (screen === 'room') {
     const participants = [{ name, ip: myLocalIp, isYou: true, ping: currentPing }];
-
     return (
       <SafeAreaView style={styles.container}>
         {connectionToast && (
@@ -682,7 +751,6 @@ export default function App() {
             <Text style={{ color: '#fff', fontWeight: '600' }}>{t.exit}</Text>
           </SmoothButton>
         </View>
-
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
           <View style={[styles.bigCard, { marginBottom: 16 }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -707,9 +775,7 @@ export default function App() {
               </SmoothButton>
             </View>
           </View>
-
           <Text style={[styles.sectionTitle, { marginBottom: 12 }]}>{t.participants}</Text>
-
           {participants.map((p, idx) => (
             <View key={idx} style={styles.connectCard}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -733,15 +799,10 @@ export default function App() {
                   <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{p.ip}</Text>
                   <Ionicons name="copy-outline" size={12} color="#fff" style={{ marginLeft: 6 }} />
                 </TouchableOpacity>
-                {p.isYou && (
-                  <View style={styles.connectYouBadge}>
-                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{t.you}</Text>
-                  </View>
-                )}
+                {p.isYou && <View style={styles.connectYouBadge}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{t.you}</Text></View>}
               </View>
             </View>
           ))}
-
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.invite}</Text>
           {contacts.length === 0 ? (
             <Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.noContacts}</Text>
@@ -756,17 +817,9 @@ export default function App() {
             </ScrollView>
           )}
         </ScrollView>
-
         {isInCall && callMinimized && !callPillHidden && (
-          <MiniCallPill
-            duration={formatTime(callDuration)}
-            muted={!myMicOn}
-            onOpen={() => { setCallMinimized(false); setScreen('call'); }}
-            onToggleMute={toggleMute}
-            onHide={() => setCallPillHidden(true)}
-          />
+          <MiniCallPill duration={formatTime(callDuration)} muted={!myMicOn} onOpen={() => { setCallMinimized(false); setScreen('call'); }} onToggleMute={toggleMute} onHide={() => setCallPillHidden(true)} />
         )}
-
         <Modal visible={showInviteModal} transparent animationType="slide">
           <View style={styles.modalBg}>
             <View style={[styles.modalCard, { maxHeight: '70%' }]}>
@@ -797,44 +850,16 @@ export default function App() {
     );
   }
 
-  if (screen === 'privateChat' && activeChat) {
-    return (
-      <SafeAreaView style={styles.container}>
-        {connectionToast && (
-          <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? COLORS.green : COLORS.red }]}>
-            <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
-            <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
-          </View>
-        )}
-        <View style={styles.header}>
-          <SmoothButton onPress={() => { setScreen('main'); setActiveChat(null); }}>
-            <Ionicons name="chevron-back" size={26} color={COLORS.text} />
-          </SmoothButton>
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={styles.headerTitle}>{activeChat.name}</Text>
-            <Text style={{ color: COLORS.muted, fontSize: 12 }}>{activeChat.code}</Text>
-          </View>
-          <SmoothButton onPress={startCall}><Ionicons name="call" size={22} color={COLORS.green} /></SmoothButton>
-        </View>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <Text style={{ color: COLORS.muted }}>{t.privateWip}</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   // ====================== MAIN ======================
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
-
       {connectionToast && (
         <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? COLORS.green : COLORS.red }]}>
           <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
           <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
         </View>
       )}
-
       <View style={styles.topBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <MaterialCommunityIcons name="skull" size={26} color={COLORS.green} />
@@ -844,18 +869,13 @@ export default function App() {
           <Ionicons name="settings-outline" size={20} color={COLORS.muted} />
         </SmoothButton>
       </View>
-
       <View style={{ flex: 1 }}>
         {tab === 'home' && (
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
             <Text style={styles.sectionTitle}>{t.friends}</Text>
             <View style={styles.friendsRow}>
               <View style={styles.friendCard}>
-                {avatar ? (
-                  <Image source={{ uri: avatar }} style={styles.friendAvatar} />
-                ) : (
-                  <View style={[styles.friendAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={26} color={COLORS.muted} /></View>
-                )}
+                {avatar ? <Image source={{ uri: avatar }} style={styles.friendAvatar} /> : <View style={[styles.friendAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={26} color={COLORS.muted} /></View>}
                 <Text style={styles.friendName} numberOfLines={1}>{name}</Text>
               </View>
               <SmoothButton style={styles.addFriendBtn} onPress={() => { playClick(); setTab('chat'); }}>
@@ -879,13 +899,7 @@ export default function App() {
                     <Text style={styles.lobbyTitle} numberOfLines={1}>{l.title}</Text>
                     <Text style={styles.lobbySub}>{l.players}/{l.max} · {l.ip}</Text>
                   </View>
-                  <TouchableOpacity style={styles.deleteBtn} onPress={() => {
-                    playClick();
-                    Alert.alert(t.deleteQ, l.title, [
-                      { text: t.cancel, style: 'cancel' },
-                      { text: t.deleteW, style: 'destructive', onPress: () => deleteLobby(l.id) }
-                    ]);
-                  }}>
+                  <TouchableOpacity style={styles.deleteBtn} onPress={() => { playClick(); Alert.alert(t.deleteQ, l.title, [{ text: t.cancel, style: 'cancel' }, { text: t.deleteW, style: 'destructive', onPress: () => deleteLobby(l.id) }]); }}>
                     <Ionicons name="trash" size={18} color="#fff" />
                   </TouchableOpacity>
                 </TouchableOpacity>
@@ -905,7 +919,6 @@ export default function App() {
                 <Ionicons name="pencil" size={18} color="#fff" />
               </SmoothButton>
             </View>
-
             <ScrollView contentContainerStyle={{ paddingBottom: 110 }}>
               {contacts.length === 0 && <Text style={styles.empty}>{t.addFriend}</Text>}
               {contacts.map(c => (
@@ -916,7 +929,7 @@ export default function App() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.chatName}>{c.name}</Text>
-                    <Text style={styles.chatLast}>{c.lastMsg}</Text>
+                    <Text style={styles.chatLast} numberOfLines={1}>{c.lastMsg}</Text>
                   </View>
                 </TouchableOpacity>
               ))}
@@ -928,30 +941,22 @@ export default function App() {
           <ScrollView contentContainerStyle={{ padding: 20, alignItems: 'center', paddingBottom: 120 }}>
             <TouchableOpacity onPress={pickAvatar}>
               <View style={styles.profileAvatarWrap}>
-                {avatar ? (
-                  <Image source={{ uri: avatar }} style={styles.profileAvatar} />
-                ) : (
-                  <View style={[styles.profileAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={48} color={COLORS.muted} /></View>
-                )}
+                {avatar ? <Image source={{ uri: avatar }} style={styles.profileAvatar} /> : <View style={[styles.profileAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={48} color={COLORS.muted} /></View>}
                 <View style={styles.cameraBadge}><Ionicons name="camera" size={14} color="#fff" /></View>
               </View>
             </TouchableOpacity>
-
             <TouchableOpacity onPress={() => { playClick(); setNewNameInput(name); setShowNameModal(true); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 }}>
               <Text style={styles.profileName}>{name}</Text>
               <Ionicons name="pencil" size={16} color={COLORS.muted} />
             </TouchableOpacity>
-
             <TouchableOpacity onPress={() => copyToClipboard(userCode)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
               <Text style={styles.profileId}>ID: {userCode}</Text>
               <Ionicons name="copy-outline" size={14} color={COLORS.muted} />
             </TouchableOpacity>
-
             <TouchableOpacity onPress={() => copyToClipboard(myLocalIp)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
               <Text style={[styles.profileId, { color: COLORS.green }]}>{t.callsign}: {myLocalIp}</Text>
               <Ionicons name="copy-outline" size={14} color={COLORS.green} />
             </TouchableOpacity>
-
             <View style={{ width: '100%', marginTop: 28 }}>
               <Text style={styles.sectionLabel}>{t.settingsLabel}</Text>
               <View style={styles.card}>
@@ -966,13 +971,7 @@ export default function App() {
       </View>
 
       {isInCall && callMinimized && screen === 'main' && !callPillHidden && (
-        <MiniCallPill
-          duration={formatTime(callDuration)}
-          muted={!myMicOn}
-          onOpen={() => { setCallMinimized(false); setScreen('call'); }}
-          onToggleMute={toggleMute}
-          onHide={() => setCallPillHidden(true)}
-        />
+        <MiniCallPill duration={formatTime(callDuration)} muted={!myMicOn} onOpen={() => { setCallMinimized(false); setScreen('call'); }} onToggleMute={toggleMute} onHide={() => setCallPillHidden(true)} />
       )}
 
       {roomMinimized && roomCode && screen === 'main' && (
@@ -1114,6 +1113,7 @@ const styles = StyleSheet.create({
   tabLabel: { fontSize: 11, fontWeight: '600', color: COLORS.muted },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   headerTitle: { color: COLORS.text, fontSize: 17, fontWeight: '700' },
+  chatHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   roomHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 },
   roomTitle: { color: COLORS.text, fontSize: 19, fontWeight: '700' },
   exitBtn: { backgroundColor: COLORS.red, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 11 },
@@ -1127,9 +1127,6 @@ const styles = StyleSheet.create({
   connectName: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
   connectIpBadge: { backgroundColor: '#0d9488', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, flexDirection: 'row', alignItems: 'center' },
   connectYouBadge: { backgroundColor: COLORS.primary, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
-  participantCard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: COLORS.border },
-  participantLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  participantAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.card2, justifyContent: 'center', alignItems: 'center' },
   inviteChip: { alignItems: 'center', marginRight: 14, width: 60 },
   inviteAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.card2, justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
   inviteName: { color: COLORS.text, fontSize: 11, textAlign: 'center' },
@@ -1151,7 +1148,18 @@ const styles = StyleSheet.create({
   modalButtons: { flexDirection: 'row', gap: 10 },
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
   modalBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  connectionToast: { position: 'absolute', top: 60, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 12, elevation: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6, zIndex: 100 },
+  connectionToast: { position: 'absolute', top: 60, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 12, elevation: 10, zIndex: 100 },
   chatMenuBtn: { flexDirection: 'row', alignItems: 'center', padding: 16, backgroundColor: COLORS.card2, borderRadius: 14, marginBottom: 10, gap: 10 },
   chatMenuText: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
+  chatInputBar: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 10, backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, gap: 8 },
+  chatTextInput: { flex: 1, backgroundColor: COLORS.bg, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, color: COLORS.text, fontSize: 15, maxHeight: 100, borderWidth: 1, borderColor: COLORS.border },
+  sendTextBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
+  sendVoiceBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.green, justifyContent: 'center', alignItems: 'center' },
+  msgBubble: { maxWidth: '75%', padding: 12, borderRadius: 16, marginBottom: 8 },
+  msgMe: { backgroundColor: COLORS.bubbleMe, alignSelf: 'flex-end', borderBottomRightRadius: 4 },
+  msgOther: { backgroundColor: COLORS.bubbleOther, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
+  msgText: { color: COLORS.text, fontSize: 15 },
+  msgTime: { color: COLORS.muted, fontSize: 10, alignSelf: 'flex-end', marginTop: 4 },
+  recordingIndicator: { position: 'absolute', bottom: 80, left: 16, right: 16, backgroundColor: COLORS.red, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 10, borderRadius: 12, gap: 8, zIndex: 70 },
+  recordingDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
 });
