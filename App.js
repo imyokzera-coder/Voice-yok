@@ -94,7 +94,6 @@ const SmoothButton = ({ onPress, style, children, activeScale = 0.94 }) => {
   );
 };
 
-// Плашка звонка: перетаскивается и ОСТАЁТСЯ там, где отпущена.
 const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const pos = useRef({ x: 0, y: 0 });
@@ -123,7 +122,6 @@ const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
         pan.setValue({ x: nx, y: ny });
       },
       onPanResponderRelease: () => {
-        // НЕ возвращаем на место — позиция сохраняется.
         if (!moved.current) onOpen();
       },
     })
@@ -629,20 +627,36 @@ export default function App() {
             <Text style={{ color: '#fff', fontWeight: '600' }}>{t.exit}</Text>
           </SmoothButton>
         </View>
+
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
-          <View style={styles.bigCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View>
-                <Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.participants}</Text>
-                <Text style={{ color: COLORS.text, fontSize: 28, fontWeight: '800' }}>1 / 8</Text>
+          {/* Блок с количеством участников и кнопками */}
+          <View style={[styles.bigCard, { marginBottom: 16 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' }}>{t.participants}</Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14 }}>1 / 8</Text>
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.type}</Text>
-                <Text style={{ color: COLORS.green, fontSize: 16, fontWeight: '700' }}>P2P Local</Text>
-              </View>
+              <Text style={{ color: COLORS.green, fontSize: 13, fontWeight: '700' }}>P2P Local</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.green + '22', flex: 1 }]} onPress={startCall}>
+                <Ionicons name="call" size={16} color={COLORS.green} />
+                <Text style={{ color: COLORS.green, fontWeight: '600', fontSize: 13 }}>{t.call}</Text>
+              </SmoothButton>
+              <SmoothButton style={[styles.actionBtn, { flex: 1 }]} onPress={() => { playClick(); Clipboard.setString(roomCode); showConnectionToast(t.copied); }}>
+                <Ionicons name="copy-outline" size={16} color={COLORS.muted} />
+                <Text style={{ color: COLORS.muted, fontWeight: '600', fontSize: 13 }}>{t.copyId}</Text>
+              </SmoothButton>
+              <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.primary + '22', flex: 1 }]} onPress={() => Alert.alert(t.invite, 'Выберите друга из списка')}>
+                <Ionicons name="person-add" size={16} color={COLORS.primary} />
+                <Text style={{ color: COLORS.primary, fontWeight: '600', fontSize: 13 }}>{t.invite}</Text>
+              </SmoothButton>
             </View>
           </View>
 
+          {/* Синяя карточка участника (теперь она над списком) */}
+          <Text style={[styles.sectionTitle, { marginBottom: 12 }]}>{t.participants}</Text>
+          
           <View style={styles.connectCard}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={styles.connectAvatar}>
@@ -672,21 +686,7 @@ export default function App() {
             </View>
           </View>
 
-          <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.participants}</Text>
-          <View style={styles.participantCard}>
-            <View style={styles.participantLeft}>
-              <View style={styles.participantAvatar}><Text style={{ color: '#fff', fontWeight: '700' }}>{name[0]}</Text></View>
-              <View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={{ color: COLORS.text, fontWeight: '600' }}>{name} ({t.youShort})</Text>
-                  <MaterialCommunityIcons name="skull" size={14} color={COLORS.green} />
-                </View>
-                <Text style={{ color: COLORS.muted, fontSize: 12 }}>{myLocalIp}</Text>
-              </View>
-            </View>
-            <Text style={{ color: getPingColor(currentPing), fontWeight: '700' }}>{currentPing} ms</Text>
-          </View>
-
+          {/* Кнопка приглашения друзей */}
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.invite}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {contacts.map(c => (
@@ -695,18 +695,8 @@ export default function App() {
                 <Text style={styles.inviteName} numberOfLines={1}>{c.name}</Text>
               </SmoothButton>
             ))}
+            {contacts.length === 0 && <Text style={{ color: COLORS.muted, fontSize: 13 }}>Нет друзей для приглашения</Text>}
           </ScrollView>
-
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
-            <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.green + '22' }]} onPress={startCall}>
-              <Ionicons name="call" size={18} color={COLORS.green} />
-              <Text style={{ color: COLORS.green, fontWeight: '600' }}>{t.call}</Text>
-            </SmoothButton>
-            <SmoothButton style={styles.actionBtn} onPress={() => { playClick(); Clipboard.setString(roomCode); showConnectionToast(t.copied); }}>
-              <Ionicons name="copy-outline" size={18} color={COLORS.muted} />
-              <Text style={{ color: COLORS.muted, fontWeight: '600' }}>{t.copyId}</Text>
-            </SmoothButton>
-          </View>
         </ScrollView>
 
         {isInCall && callMinimized && !callPillHidden && (
@@ -1005,7 +995,7 @@ const styles = StyleSheet.create({
   inviteChip: { alignItems: 'center', marginRight: 14, width: 60 },
   inviteAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.card2, justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
   inviteName: { color: COLORS.text, fontSize: 11, textAlign: 'center' },
-  actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.card, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.card, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border },
   callArea: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14, padding: 20 },
   callCard: { width: '42%', aspectRatio: 0.9, backgroundColor: COLORS.card, borderRadius: 18, borderWidth: 1, borderColor: COLORS.primary, padding: 14, justifyContent: 'space-between' },
   callName: { color: COLORS.text, fontSize: 15, fontWeight: '700' },
