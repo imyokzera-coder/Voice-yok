@@ -43,7 +43,10 @@ const LANG = {
     cancel: 'Отмена', save: 'Сохранить', deleteQ: 'Удалить?', deleteW: 'Удалить',
     privateWip: 'Личный чат (в разработке)', sent: 'Отправлено', nameTaken: 'Название уже занято',
     micErr: 'Нет доступа к микрофону', galErr: 'Нужен доступ к галерее', callErr: 'Ошибка звонка',
-    noContacts: 'У вас пока нет друзей. Добавьте их во вкладке Chat.',
+    noContacts: 'Нет друзей для приглашения', newChat: 'Новый чат',
+    newGroup: 'Новая группа', search: 'Поиск по ID...', writeMsg: 'Сообщение...', send: 'Отправить',
+    personalChat: 'Личный чат', createGroup: 'Создать группу', groupName: 'Название группы',
+    friendId: 'ID друга',
   },
   en: {
     settings: 'Settings', server: 'SERVER', currentIp: 'Current IP', saveIp: 'Save IP',
@@ -61,7 +64,10 @@ const LANG = {
     cancel: 'Cancel', save: 'Save', deleteQ: 'Delete?', deleteW: 'Delete',
     privateWip: 'Private chat (WIP)', sent: 'Sent', nameTaken: 'Name taken',
     micErr: 'No microphone access', galErr: 'Need gallery access', callErr: 'Call error',
-    noContacts: 'You have no friends yet. Add them in the Chat tab.',
+    noContacts: 'No friends to invite', newChat: 'New chat',
+    newGroup: 'New group', search: 'Search by ID...', writeMsg: 'Message...', send: 'Send',
+    personalChat: 'Personal chat', createGroup: 'Create group', groupName: 'Group name',
+    friendId: 'Friend ID',
   },
 };
 
@@ -70,12 +76,6 @@ const generateCallsign = () => {
   const b = Math.floor(Math.random() * 90) + 10;
   const c = Math.floor(Math.random() * 9) + 1;
   return `10.${a}.${b}.${c}`;
-};
-
-const getPingColor = (ms) => {
-  if (ms <= 69) return COLORS.green;
-  if (ms <= 119) return '#fbbf24';
-  return COLORS.red;
 };
 
 const SmoothButton = ({ onPress, style, children, activeScale = 0.94 }) => {
@@ -113,7 +113,7 @@ const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 3 || Math.abs(g.dy) > 3,
       onPanResponderGrant: (_, g) => {
-        start.current = { x: pos.current.x, y: pos.current.y, gx: g.x0, gy: g.y0 };
+        start.current = { x: pos.current.x, y: pos.current.y };
         moved.current = false;
       },
       onPanResponderMove: (_, g) => {
@@ -201,9 +201,12 @@ export default function App() {
   const [showNameModal, setShowNameModal] = useState(false);
   const [newNameInput, setNewNameInput] = useState('');
   const [connectionToast, setConnectionToast] = useState(null);
-  
-  // Для модалки приглашения
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showChatMenu, setShowChatMenu] = useState(false);
+  const [showGroupModal, setShowGroupModal] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [showPersonalModal, setShowPersonalModal] = useState(false);
+  const [personalId, setPersonalId] = useState('');
 
   const [language, setLanguage] = useState('ru');
   const [connectionType, setConnectionType] = useState('p2p');
@@ -306,6 +309,12 @@ export default function App() {
   const showConnectionToast = (message, type = 'success') => {
     setConnectionToast({ message, type });
     setTimeout(() => setConnectionToast(null), 2500);
+  };
+
+  const copyToClipboard = (text) => {
+    playClick();
+    Clipboard.setString(text);
+    showConnectionToast(t.copied);
   };
 
   const testMic = async () => {
@@ -488,6 +497,21 @@ export default function App() {
   };
 
   const openPrivateChat = (contact) => { playClick(); setActiveChat(contact); setScreen('privateChat'); };
+
+  const createPersonalChat = () => {
+    const id = personalId.trim().toUpperCase();
+    if (!id) return Alert.alert(t.enterId);
+    if (id === userCode) return Alert.alert(t.cannotAddSelf);
+    const newContact = { code: id, name: id, lastMsg: language === 'ru' ? 'Начните переписку' : 'Start chat', time: language === 'ru' ? 'сейчас' : 'now', online: true };
+    const updated = [newContact, ...contacts];
+    setContacts(updated);
+    AsyncStorage.setItem('@vy_contacts', JSON.stringify(updated));
+    setShowPersonalModal(false);
+    setPersonalId('');
+    setShowChatMenu(false);
+    openPrivateChat(newContact);
+  };
+
   const openCreateModal = () => { playClick(); setNewRoomName(''); setShowCreateModal(true); };
 
   const createLobby = async () => {
@@ -526,11 +550,10 @@ export default function App() {
     setNewNameInput('');
   };
 
-  // Приглашение друга
   const inviteFriend = (friend) => {
     playClick();
     setShowInviteModal(false);
-    showConnectionToast(`Приглашение отправлено: ${friend.name}`);
+    showConnectionToast(`${t.sent}: ${friend.name}`);
   };
 
   // ====================== SCREENS ======================
@@ -538,6 +561,12 @@ export default function App() {
   if (screen === 'settings') {
     return (
       <SafeAreaView style={styles.container}>
+        {connectionToast && (
+          <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? COLORS.green : COLORS.red }]}>
+            <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
+          </View>
+        )}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{t.settings}</Text>
           <SmoothButton onPress={() => setScreen('main')}><Ionicons name="close" size={26} color={COLORS.red} /></SmoothButton>
@@ -593,6 +622,12 @@ export default function App() {
   if (screen === 'call') {
     return (
       <SafeAreaView style={styles.container}>
+        {connectionToast && (
+          <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? COLORS.green : COLORS.red }]}>
+            <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
+          </View>
+        )}
         <View style={styles.header}>
           <SmoothButton onPress={() => { setCallMinimized(true); setScreen(roomCode ? 'room' : activeChat ? 'privateChat' : 'main'); }}>
             <Ionicons name="chevron-back" size={26} color={COLORS.text} />
@@ -623,12 +658,20 @@ export default function App() {
   }
 
   if (screen === 'room') {
+    const participants = [{ name, ip: myLocalIp, isYou: true, ping: currentPing }];
+
     return (
       <SafeAreaView style={styles.container}>
+        {connectionToast && (
+          <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? COLORS.green : COLORS.red }]}>
+            <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
+          </View>
+        )}
         <View style={styles.roomHeader}>
           <View style={{ flex: 1, marginRight: 10 }}>
             <Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text>
-            <TouchableOpacity onPress={() => { playClick(); Clipboard.setString(roomCode); showConnectionToast(t.copied); }}>
+            <TouchableOpacity onPress={() => copyToClipboard(roomCode)}>
               <Text style={{ color: COLORS.muted, fontSize: 12 }}>ID: {roomCode} ⧉</Text>
             </TouchableOpacity>
           </View>
@@ -641,12 +684,11 @@ export default function App() {
         </View>
 
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
-          {/* Блок с количеством участников и кнопками */}
           <View style={[styles.bigCard, { marginBottom: 16 }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
                 <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' }}>{t.participants}</Text>
-                <Text style={{ color: COLORS.muted, fontSize: 14 }}>1 / 8</Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14 }}>{participants.length} / 8</Text>
               </View>
               <Text style={{ color: COLORS.green, fontSize: 13, fontWeight: '700' }}>P2P Local</Text>
             </View>
@@ -655,7 +697,7 @@ export default function App() {
                 <Ionicons name="call" size={16} color={COLORS.green} />
                 <Text style={{ color: COLORS.green, fontWeight: '600', fontSize: 13 }}>{t.call}</Text>
               </SmoothButton>
-              <SmoothButton style={[styles.actionBtn, { flex: 1 }]} onPress={() => { playClick(); Clipboard.setString(roomCode); showConnectionToast(t.copied); }}>
+              <SmoothButton style={[styles.actionBtn, { flex: 1 }]} onPress={() => copyToClipboard(roomCode)}>
                 <Ionicons name="copy-outline" size={16} color={COLORS.muted} />
                 <Text style={{ color: COLORS.muted, fontWeight: '600', fontSize: 13 }}>{t.copyId}</Text>
               </SmoothButton>
@@ -666,49 +708,53 @@ export default function App() {
             </View>
           </View>
 
-          {/* Синяя карточка участника */}
           <Text style={[styles.sectionTitle, { marginBottom: 12 }]}>{t.participants}</Text>
-          
-          <View style={styles.connectCard}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={styles.connectAvatar}>
-                <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{name[0]?.toUpperCase()}</Text>
-                <View style={styles.connectOnlineDot} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={styles.connectName}>{name}</Text>
-                  <MaterialCommunityIcons name="skull" size={16} color={COLORS.green} />
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                  <MaterialCommunityIcons name="skull" size={12} color={COLORS.green} />
-                  <Text style={{ color: COLORS.green, fontSize: 13 }}>{t.connected}</Text>
-                </View>
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border }}>
-              <TouchableOpacity
-                onPress={() => { playClick(); Clipboard.setString(myLocalIp); showConnectionToast(t.copied); }}
-                style={styles.connectIpBadge}
-              >
-                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{myLocalIp}</Text>
-                <Ionicons name="copy-outline" size={12} color="#fff" style={{ marginLeft: 6 }} />
-              </TouchableOpacity>
-              <View style={styles.connectYouBadge}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{t.you}</Text></View>
-            </View>
-          </View>
 
-          {/* Кнопка приглашения друзей */}
+          {participants.map((p, idx) => (
+            <View key={idx} style={styles.connectCard}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={styles.connectAvatar}>
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{p.name[0]?.toUpperCase()}</Text>
+                  <View style={styles.connectOnlineDot} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.connectName}>{p.name}</Text>
+                    <MaterialCommunityIcons name="skull" size={16} color={COLORS.green} />
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                    <MaterialCommunityIcons name="skull" size={12} color={COLORS.green} />
+                    <Text style={{ color: COLORS.green, fontSize: 13 }}>{t.connected}</Text>
+                  </View>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border }}>
+                <TouchableOpacity onPress={() => copyToClipboard(p.ip)} style={styles.connectIpBadge}>
+                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{p.ip}</Text>
+                  <Ionicons name="copy-outline" size={12} color="#fff" style={{ marginLeft: 6 }} />
+                </TouchableOpacity>
+                {p.isYou && (
+                  <View style={styles.connectYouBadge}>
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{t.you}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          ))}
+
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.invite}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {contacts.map(c => (
-              <SmoothButton key={c.code} style={styles.inviteChip} onPress={() => inviteFriend(c)}>
-                <View style={styles.inviteAvatar}><Text style={{ color: '#fff', fontWeight: '700' }}>{c.name[0]}</Text></View>
-                <Text style={styles.inviteName} numberOfLines={1}>{c.name}</Text>
-              </SmoothButton>
-            ))}
-            {contacts.length === 0 && <Text style={{ color: COLORS.muted, fontSize: 13 }}>Нет друзей для приглашения</Text>}
-          </ScrollView>
+          {contacts.length === 0 ? (
+            <Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.noContacts}</Text>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {contacts.map(c => (
+                <SmoothButton key={c.code} style={styles.inviteChip} onPress={() => inviteFriend(c)}>
+                  <View style={styles.inviteAvatar}><Text style={{ color: '#fff', fontWeight: '700' }}>{c.name[0]}</Text></View>
+                  <Text style={styles.inviteName} numberOfLines={1}>{c.name}</Text>
+                </SmoothButton>
+              ))}
+            </ScrollView>
+          )}
         </ScrollView>
 
         {isInCall && callMinimized && !callPillHidden && (
@@ -721,17 +767,12 @@ export default function App() {
           />
         )}
 
-        {/* Модалка приглашения */}
         <Modal visible={showInviteModal} transparent animationType="slide">
           <View style={styles.modalBg}>
             <View style={[styles.modalCard, { maxHeight: '70%' }]}>
               <Text style={styles.modalTitle}>{t.invite}</Text>
               <ScrollView>
-                {contacts.length === 0 && (
-                  <Text style={{ color: COLORS.muted, textAlign: 'center', marginVertical: 20 }}>
-                    {t.noContacts}
-                  </Text>
-                )}
+                {contacts.length === 0 && <Text style={{ color: COLORS.muted, textAlign: 'center', marginVertical: 20 }}>{t.noContacts}</Text>}
                 {contacts.map((c) => (
                   <View key={c.code} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -759,6 +800,12 @@ export default function App() {
   if (screen === 'privateChat' && activeChat) {
     return (
       <SafeAreaView style={styles.container}>
+        {connectionToast && (
+          <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? COLORS.green : COLORS.red }]}>
+            <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
+          </View>
+        )}
         <View style={styles.header}>
           <SmoothButton onPress={() => { setScreen('main'); setActiveChat(null); }}>
             <Ionicons name="chevron-back" size={26} color={COLORS.text} />
@@ -852,10 +899,13 @@ export default function App() {
             <View style={styles.searchRow}>
               <View style={styles.searchBox}>
                 <Ionicons name="search" size={18} color={COLORS.muted} />
-                <TextInput style={styles.searchInput} placeholder={language === 'ru' ? 'ID друга...' : 'Friend ID...'} placeholderTextColor={COLORS.muted} value={searchId} onChangeText={setSearchId} autoCapitalize="characters" />
+                <TextInput style={styles.searchInput} placeholder={t.search} placeholderTextColor={COLORS.muted} value={searchId} onChangeText={setSearchId} autoCapitalize="characters" />
               </View>
-              <SmoothButton style={styles.addBtn} onPress={addContact}><Ionicons name="person-add" size={18} color="#fff" /></SmoothButton>
+              <SmoothButton style={styles.addBtn} onPress={() => { playClick(); setShowChatMenu(true); }}>
+                <Ionicons name="pencil" size={18} color="#fff" />
+              </SmoothButton>
             </View>
+
             <ScrollView contentContainerStyle={{ paddingBottom: 110 }}>
               {contacts.length === 0 && <Text style={styles.empty}>{t.addFriend}</Text>}
               {contacts.map(c => (
@@ -892,12 +942,12 @@ export default function App() {
               <Ionicons name="pencil" size={16} color={COLORS.muted} />
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={() => { playClick(); Clipboard.setString(userCode); showConnectionToast(t.copied); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+            <TouchableOpacity onPress={() => copyToClipboard(userCode)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
               <Text style={styles.profileId}>ID: {userCode}</Text>
               <Ionicons name="copy-outline" size={14} color={COLORS.muted} />
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={() => { playClick(); Clipboard.setString(myLocalIp); showConnectionToast(t.copied); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+            <TouchableOpacity onPress={() => copyToClipboard(myLocalIp)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
               <Text style={[styles.profileId, { color: COLORS.green }]}>{t.callsign}: {myLocalIp}</Text>
               <Ionicons name="copy-outline" size={14} color={COLORS.green} />
             </TouchableOpacity>
@@ -973,6 +1023,50 @@ export default function App() {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={showChatMenu} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <SmoothButton style={styles.chatMenuBtn} onPress={() => { setShowChatMenu(false); setShowPersonalModal(true); }}>
+              <Ionicons name="person" size={20} color={COLORS.text} />
+              <Text style={styles.chatMenuText}>{t.personalChat}</Text>
+            </SmoothButton>
+            <SmoothButton style={styles.chatMenuBtn} onPress={() => { setShowChatMenu(false); setShowGroupModal(true); }}>
+              <Ionicons name="people" size={20} color={COLORS.text} />
+              <Text style={styles.chatMenuText}>{t.createGroup}</Text>
+            </SmoothButton>
+            <SmoothButton style={[styles.modalBtn, { backgroundColor: COLORS.card2, marginTop: 16 }]} onPress={() => setShowChatMenu(false)}>
+              <Text style={styles.modalBtnText}>{t.cancel}</Text>
+            </SmoothButton>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showPersonalModal} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{t.personalChat}</Text>
+            <TextInput style={styles.modalInput} placeholder={t.friendId} placeholderTextColor={COLORS.muted} value={personalId} onChangeText={setPersonalId} autoFocus autoCapitalize="characters" />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.card2 }]} onPress={() => setShowPersonalModal(false)}><Text style={styles.modalBtnText}>{t.cancel}</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.primary }]} onPress={createPersonalChat}><Text style={styles.modalBtnText}>{t.create}</Text></TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showGroupModal} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{t.createGroup}</Text>
+            <TextInput style={styles.modalInput} placeholder={t.groupName} placeholderTextColor={COLORS.muted} value={groupName} onChangeText={setGroupName} autoFocus />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.card2 }]} onPress={() => setShowGroupModal(false)}><Text style={styles.modalBtnText}>{t.cancel}</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.primary }]} onPress={() => { Alert.alert(t.newGroup, t.privateWip); setShowGroupModal(false); }}><Text style={styles.modalBtnText}>{t.create}</Text></TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1001,7 +1095,7 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 8 },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card, borderRadius: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: COLORS.border, gap: 8 },
   searchInput: { flex: 1, color: COLORS.text, paddingVertical: 11, fontSize: 15 },
-  addBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.green, justifyContent: 'center', alignItems: 'center' },
+  addBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
   chatItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 11, gap: 12 },
   chatAvatar: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
   onlineDot: { position: 'absolute', bottom: 0, right: 0, width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.green, borderWidth: 2, borderColor: COLORS.bg },
@@ -1058,4 +1152,6 @@ const styles = StyleSheet.create({
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
   modalBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   connectionToast: { position: 'absolute', top: 60, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 12, elevation: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6, zIndex: 100 },
+  chatMenuBtn: { flexDirection: 'row', alignItems: 'center', padding: 16, backgroundColor: COLORS.card2, borderRadius: 14, marginBottom: 10, gap: 10 },
+  chatMenuText: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
 });
