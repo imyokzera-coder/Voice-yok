@@ -1,159 +1,132 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   StyleSheet, Text, View, TextInput, SafeAreaView, ScrollView, KeyboardAvoidingView,
-  Platform, Clipboard, Alert, Animated, TouchableWithoutFeedback, Easing, TouchableOpacity,
-  Vibration, Switch, Image, Modal, Dimensions
+  Platform, Clipboard, Alert, Animated, Easing, TouchableOpacity, Vibration,
+  Image, Modal, Dimensions, Pressable, StatusBar
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Animatable from 'react-native-animatable';
 import { useAudioRecorder, AudioModule, RecordingPresets, useAudioPlayer } from 'expo-audio';
 import { RTCPeerConnection, RTCView, mediaDevices, RTCIceCandidate, RTCSessionDescription } from 'react-native-webrtc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as ImagePicker from 'expo-image-picker'; // Для выбора аватарки из галереи
 
 const { width } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
 
-// Заглушки аватарок
-const AVATAR_STUBS = [
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Skull1&backgroundColor=09090b',
-  'https://api.dicebear.com/7.x/bottts/png?seed=Robot1&backgroundColor=09090b',
-  'https://api.dicebear.com/7.x/pixel-art/png?seed=Pixel1&backgroundColor=09090b',
+const AVATARS = [
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Yok1&backgroundColor=0d0d12',
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Yok2&backgroundColor=0d0d12',
+  'https://api.dicebear.com/7.x/bottts/png?seed=Bot1&backgroundColor=0d0d12',
+  'https://api.dicebear.com/7.x/pixel-art/png?seed=Pix1&backgroundColor=0d0d12',
   'https://cdn-icons-png.flaticon.com/512/149/149071.png',
 ];
 
-const PulseIcon = ({ active, color, isMuted }) => {
+const COLORS = {
+  bg: '#0b0b0f',
+  card: '#14141a',
+  card2: '#1c1c24',
+  border: '#2a2a35',
+  primary: '#4f8cff',
+  green: '#23a559',
+  red: '#e74c3c',
+  text: '#f0f0f5',
+  muted: '#8b8b9a',
+};
+
+const SmoothButton = ({ onPress, style, children, activeScale = 0.94 }) => {
   const scale = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (active) {
-      Animated.loop(Animated.sequence([
-        Animated.timing(scale, { toValue: 1.3, duration: 600, useNativeDriver: true }),
-        Animated.timing(scale, { toValue: 1, duration: 600, useNativeDriver: true })
-      ])).start();
-    } else { scale.setValue(1); }
-  }, [active]);
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
-      <Ionicons name={isMuted ? "mic-off" : "mic"} size={24} color={color} />
+      <Pressable
+        onPressIn={() => {
+          Vibration.vibrate(8);
+          Animated.spring(scale, { toValue: activeScale, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+        }}
+        onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 8 }).start()}
+        onPress={onPress}
+      >
+        <View style={style}>{children}</View>
+      </Pressable>
     </Animated.View>
   );
 };
 
-const SmoothButton = ({ onPress, style, children, activeScale = 0.92 }) => {
-  const scaleValue = useRef(new Animated.Value(1)).current;
-  const handlePressIn = () => {
-    Vibration.vibrate(10);
-    Animated.spring(scaleValue, { toValue: activeScale, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
-  };
-  const handlePressOut = () => Animated.spring(scaleValue, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 10 }).start();
-  return (
-    <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
-      <TouchableWithoutFeedback onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={onPress}>
-        <View style={style}>{children}</View>
-      </TouchableWithoutFeedback>
-    </Animated.View>
-  );
-};
+const PillTab = ({ icon, label, active, onPress }) => (
+  <SmoothButton onPress={onPress} style={[styles.pill, active && styles.pillActive]} activeScale={0.9}>
+    <Ionicons name={icon} size={22} color={active ? COLORS.primary : COLORS.muted} />
+    <Text style={[styles.pillText, active && { color: COLORS.primary }]}>{label}</Text>
+  </SmoothButton>
+);
 
 export default function App() {
-  const [screen, setScreen] = useState('home');
-  const [activeTab, setActiveTab] = useState('chats');
+  const [screen, setScreen] = useState('main'); 
+  const [tab, setTab] = useState('home'); 
 
-  // Профиль
   const [name, setName] = useState('Yokzera');
   const [userCode, setUserCode] = useState('');
-  const [avatar, setAvatar] = useState(AVATAR_STUBS[0]);
+  const [avatar, setAvatar] = useState(AVATARS[0]);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
-  // Комната / Чат
-  const [roomCode, setRoomCode] = useState('');
-  const [msg, setMsg] = useState('');
-  const [chat, setChat] = useState([]);
-  const [myLocalIp, setMyLocalIp] = useState('192.168.0.101');
-  const [isInCall, setIsInCall] = useState(false);
-  const [myMicOn, setMyMicOn] = useState(true);
-  const [remoteStream, setRemoteStream] = useState(null);
-  const [callDuration, setCallDuration] = useState(0);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordDuration, setRecordDuration] = useState(0);
-  const [vibrationEnabled, setVibrationEnabled] = useState(true);
-
-  // Сервер
   const [serverIp, setServerIp] = useState('192.168.0.101');
   const [tempIp, setTempIp] = useState('192.168.0.101');
+  const [myLocalIp, setMyLocalIp] = useState('192.168.0.101');
 
-  // Контакты и Лобби
   const [contacts, setContacts] = useState([]);
   const [searchId, setSearchId] = useState('');
-  const [gameLobbies, setGameLobbies] = useState([]);
+  const [activeChat, setActiveChat] = useState(null);
+  const [privateMessages, setPrivateMessages] = useState({});
+  const [msg, setMsg] = useState('');
 
-  // Состояние плавающей плашки звонка
-  const [isCallMinimized, setIsCallMinimized] = useState(false);
+  const [lobbies, setLobbies] = useState([
+    { id: 'DEMO1', title: 'Deathmatch Arena', ip: '192.168.1.50', players: 3, max: 8 },
+    { id: 'DEMO2', title: 'Survival Zone', ip: '192.168.1.77', players: 1, max: 4 },
+  ]);
+  const [roomCode, setRoomCode] = useState('');
+  const [roomChat, setRoomChat] = useState([]);
 
-  const recordTimer = useRef(null);
-  const callTimer = useRef(null);
+  const [isInCall, setIsInCall] = useState(false);
+  const [callMinimized, setCallMinimized] = useState(false);
+  const [callDuration, setCallDuration] = useState(0);
+  const [myMicOn, setMyMicOn] = useState(true);
+  const [remoteStream, setRemoteStream] = useState(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordDuration, setRecordDuration] = useState(0);
+
   const ws = useRef(null);
   const peerConnection = useRef(null);
   const localStream = useRef(null);
-  const cardAnim = useRef(new Animated.Value(0)).current;
-  const menuBtnAnim = useRef(new Animated.Value(1)).current;
-  const callScreenAnim = useRef(new Animated.Value(1)).current;
+  const recordTimer = useRef(null);
+  const callTimer = useRef(null);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const player = useAudioPlayer();
-
   const clickPlayer = useAudioPlayer();
   const clickReady = useRef(false);
   const clickBusy = useRef(false);
   const lastClickAt = useRef(0);
 
-  // --- ИНИЦИАЛИЗАЦИЯ ---
   useEffect(() => {
     (async () => {
       try {
-        const savedIp = await AsyncStorage.getItem('@voiceyok_ip');
+        const savedIp = await AsyncStorage.getItem('@vy_ip');
         if (savedIp) { setServerIp(savedIp); setTempIp(savedIp); setMyLocalIp(savedIp); }
-
-        let storedCode = await AsyncStorage.getItem('@voiceyok_usercode');
-        if (!storedCode) {
-          storedCode = 'YOK' + Math.random().toString(36).substring(2, 7).toUpperCase();
-          await AsyncStorage.setItem('@voiceyok_usercode', storedCode);
+        let code = await AsyncStorage.getItem('@vy_code');
+        if (!code) {
+          code = 'YOK' + Math.random().toString(36).substring(2, 7).toUpperCase();
+          await AsyncStorage.setItem('@vy_code', code);
         }
-        setUserCode(storedCode);
-
-        const savedName = await AsyncStorage.getItem('@voiceyok_name');
+        setUserCode(code);
+        const savedName = await AsyncStorage.getItem('@vy_name');
         if (savedName) setName(savedName);
-
-        const savedAvatar = await AsyncStorage.getItem('@voiceyok_avatar');
+        const savedAvatar = await AsyncStorage.getItem('@vy_avatar');
         if (savedAvatar) setAvatar(savedAvatar);
-
-        const savedContacts = await AsyncStorage.getItem('@voiceyok_contacts');
+        const savedContacts = await AsyncStorage.getItem('@vy_contacts');
         if (savedContacts) setContacts(JSON.parse(savedContacts));
-      } catch (e) { console.log('Init error', e); }
+      } catch (e) {}
     })();
   }, []);
 
-  // Таймер звонка
-  useEffect(() => {
-    if (isInCall) {
-      callTimer.current = setInterval(() => setCallDuration((p) => p + 1), 1000);
-    } else {
-      clearInterval(callTimer.current);
-      setCallDuration(0);
-    }
-    return () => clearInterval(callTimer.current);
-  }, [isInCall]);
-
-  const saveNewIp = async () => {
-    try {
-      await AsyncStorage.setItem('@voiceyok_ip', tempIp);
-      setServerIp(tempIp);
-      setMyLocalIp(tempIp);
-      Alert.alert('Успех', 'IP сохранён: ' + tempIp);
-    } catch (e) { Alert.alert('Ошибка', 'Не удалось сохранить IP'); }
-  };
-
-  // Звук клика
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -164,7 +137,7 @@ export default function App() {
         setTimeout(() => {
           if (cancelled) return;
           try { clickPlayer.pause(); clickPlayer.volume = 1; clickReady.current = true; } catch (e) {}
-        }, 200);
+        }, 180);
       } catch (e) {}
     })();
     return () => { cancelled = true; };
@@ -174,29 +147,54 @@ export default function App() {
     if (!clickReady.current || isRecording) return;
     const now = Date.now();
     if (now - lastClickAt.current < 40 || clickBusy.current) return;
-    lastClickAt.current = now; clickBusy.current = true;
+    lastClickAt.current = now;
+    clickBusy.current = true;
     try { clickPlayer.seekTo(0); clickPlayer.play(); } catch (e) {}
-    setTimeout(() => { clickBusy.current = false; }, 80);
+    setTimeout(() => { clickBusy.current = false; }, 70);
   }, [isRecording]);
 
-  const formatTime = (sec) => `${Math.floor(sec/60).toString().padStart(2,'0')}:${(sec%60).toString().padStart(2,'0')}`;
-
-  // --- WEBSOCKET ЛОГИКА ---
   useEffect(() => {
-    if (screen === 'room' && roomCode) {
-      ws.current = new WebSocket(`ws://${serverIp}:3000`);
-      ws.current.onopen = () => ws.current.send(JSON.stringify({ action: 'join', room: roomCode, user: name || 'Гость' }));
-      ws.current.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.action === 'message') setChat((prev) => [...prev, { id: Date.now(), ...data.payload }]);
-          else if (data.action === 'signal') handleSignal(data.payload);
-        } catch (e) {}
-      };
-      ws.current.onerror = (e) => Alert.alert("Ошибка WebSocket", e.message || "Не удалось подключиться к " + serverIp);
-      return () => { if (ws.current) ws.current.close(); if (peerConnection.current) peerConnection.current.close(); };
+    if (isInCall) {
+      callTimer.current = setInterval(() => setCallDuration(p => p + 1), 1000);
+    } else {
+      clearInterval(callTimer.current);
+      setCallDuration(0);
     }
-  }, [screen, roomCode, serverIp]);
+    return () => clearInterval(callTimer.current);
+  }, [isInCall]);
+
+  const formatTime = (s) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+
+  useEffect(() => {
+    if ((screen === 'room' || screen === 'privateChat') && (roomCode || activeChat?.code)) {
+      const targetRoom = screen === 'room' ? roomCode : `private_${activeChat.code}`;
+      ws.current = new WebSocket(`ws://${serverIp}:3000`);
+      ws.current.onopen = () => {
+        ws.current.send(JSON.stringify({ action: 'join', room: targetRoom, user: name }));
+      };
+      ws.current.onmessage = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (data.action === 'message') {
+            if (screen === 'room') {
+              setRoomChat(prev => [...prev, { id: Date.now(), ...data.payload }]);
+            } else {
+              setPrivateMessages(prev => ({
+                ...prev,
+                [activeChat.code]: [...(prev[activeChat.code] || []), { id: Date.now(), ...data.payload }],
+              }));
+            }
+          } else if (data.action === 'signal') {
+            handleSignal(data.payload);
+          }
+        } catch (err) {}
+      };
+      return () => {
+        if (ws.current) ws.current.close();
+        if (peerConnection.current) peerConnection.current.close();
+      };
+    }
+  }, [screen, roomCode, activeChat, serverIp]);
 
   const handleSignal = async (data) => {
     if (data.type === 'offer') {
@@ -204,7 +202,7 @@ export default function App() {
       await peerConnection.current.setRemoteDescription(new RTCSessionDescription(data.signal));
       const answer = await peerConnection.current.createAnswer();
       await peerConnection.current.setLocalDescription(answer);
-      ws.current.send(JSON.stringify({ action: 'signal', room: roomCode, payload: answer }));
+      ws.current?.send(JSON.stringify({ action: 'signal', room: roomCode || `private_${activeChat?.code}`, payload: answer }));
     } else if (data.type === 'answer') {
       if (peerConnection.current) await peerConnection.current.setRemoteDescription(new RTCSessionDescription(data.signal));
     } else if (data.candidate) {
@@ -213,325 +211,418 @@ export default function App() {
   };
 
   const createPeerConnection = async () => {
-    try {
-      const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
-      localStream.current = stream;
-      peerConnection.current = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-      stream.getTracks().forEach(track => peerConnection.current.addTrack(track, stream));
-      peerConnection.current.onicecandidate = (event) => { if (event.candidate && ws.current) ws.current.send(JSON.stringify({ action: 'signal', room: roomCode, payload: { candidate: event.candidate } })); };
-      peerConnection.current.ontrack = (event) => setRemoteStream(event.streams[0]);
-    } catch (e) { throw new Error("Микрофон недоступен: " + e.message); }
+    const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+    localStream.current = stream;
+    peerConnection.current = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    stream.getTracks().forEach(t => peerConnection.current.addTrack(t, stream));
+    peerConnection.current.onicecandidate = (ev) => {
+      if (ev.candidate && ws.current) {
+        ws.current.send(JSON.stringify({
+          action: 'signal',
+          room: roomCode || `private_${activeChat?.code}`,
+          payload: { candidate: ev.candidate },
+        }));
+      }
+    };
+    peerConnection.current.ontrack = (ev) => setRemoteStream(ev.streams[0]);
   };
 
   const startCall = async () => {
     try {
-      playClick(); setIsInCall(true); setIsSpeaking(true); setScreen('call'); setIsCallMinimized(false);
+      playClick();
+      setIsInCall(true);
+      setCallMinimized(false);
+      setIsSpeaking(true);
+      setScreen('call');
       await createPeerConnection();
       const offer = await peerConnection.current.createOffer();
       await peerConnection.current.setLocalDescription(offer);
-      ws.current.send(JSON.stringify({ action: 'signal', room: roomCode, payload: { type: 'offer', signal: offer } }));
-    } catch (e) { Alert.alert("Ошибка звонка", e.message); setIsInCall(false); setScreen('room'); }
+      ws.current?.send(JSON.stringify({
+        action: 'signal',
+        room: roomCode || `private_${activeChat?.code}`,
+        payload: { type: 'offer', signal: offer },
+      }));
+    } catch (e) {
+      Alert.alert('Ошибка звонка', e.message);
+      setIsInCall(false);
+      setScreen(roomCode ? 'room' : 'privateChat');
+    }
   };
 
   const endCall = () => {
     playClick();
     if (peerConnection.current) { peerConnection.current.close(); peerConnection.current = null; }
     if (localStream.current) { localStream.current.getTracks().forEach(t => t.stop()); localStream.current = null; }
-    setRemoteStream(null); setIsInCall(false); setIsSpeaking(false); setScreen('room'); setIsCallMinimized(false);
+    setRemoteStream(null);
+    setIsInCall(false);
+    setCallMinimized(false);
+    setIsSpeaking(false);
+    setScreen(roomCode ? 'room' : activeChat ? 'privateChat' : 'main');
   };
 
-  // Свернуть звонок в плашку
-  const minimizeCall = () => {
-    setIsCallMinimized(true);
-    setScreen('home'); 
-  };
-
-  // Вернуться в звонок
-  const restoreCall = () => {
-    setIsCallMinimized(false);
-    setScreen('call');
-  };
-
-  // --- ОСТАЛЬНЫЕ ФУНКЦИИ ---
   const requestPermission = async () => {
     const status = await AudioModule.requestRecordingPermissionsAsync();
-    if (!status.granted) { Alert.alert('Ошибка', 'Нет доступа к микрофону'); return false; }
+    if (!status.granted) { Alert.alert('Нет доступа к микрофону'); return false; }
     return true;
   };
 
-  const toggleCard = () => {
-    playClick();
-    Animated.sequence([Animated.timing(menuBtnAnim, { toValue: 1.2, duration: 100, useNativeDriver: true }), Animated.spring(menuBtnAnim, { toValue: 1, friction: 3, tension: 40, useNativeDriver: true })]).start();
-    Animated.timing(cardAnim, { toValue: cardAnim._value === 0 ? 1 : 0, duration: 400, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
-  };
-
   const handlePressIn = async () => {
-    if (vibrationEnabled) Vibration.vibrate(10);
-    const hasPermission = await requestPermission();
-    if (!hasPermission) return;
-    clearInterval(recordTimer.current); setRecordDuration(0);
+    Vibration.vibrate(10);
+    if (!(await requestPermission())) return;
+    clearInterval(recordTimer.current);
+    setRecordDuration(0);
     try { await audioRecorder.stop(); } catch (e) {}
     await AudioModule.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-    await audioRecorder.prepareToRecordAsync(); audioRecorder.record();
-    setIsRecording(true); recordTimer.current = setInterval(() => setRecordDuration(prev => prev + 1), 1000);
+    await audioRecorder.prepareToRecordAsync();
+    audioRecorder.record();
+    setIsRecording(true);
+    recordTimer.current = setInterval(() => setRecordDuration(p => p + 1), 1000);
   };
 
   const handlePressOut = async () => {
-    if (!isRecording) return; playClick(); clearInterval(recordTimer.current);
+    if (!isRecording) return;
+    playClick();
+    clearInterval(recordTimer.current);
     try { await audioRecorder.stop(); } catch (e) {}
-    const duration = recordDuration; setIsRecording(false); setRecordDuration(0);
-    if (duration > 0) {
-      const voiceMsg = { user: name || 'Вы', text: `[Голосовое ${formatTime(duration)}]`, isVoice: true, uri: audioRecorder.uri };
-      if (ws.current) ws.current.send(JSON.stringify({ action: 'message', room: roomCode, payload: voiceMsg }));
-      setChat((prev) => [...prev, { id: Date.now(), ...voiceMsg }]);
+    const duration = recordDuration;
+    setIsRecording(false);
+    setRecordDuration(0);
+    if (duration < 1) return;
+    const voiceMsg = { user: name, text: `[Голосовое ${formatTime(duration)}]`, isVoice: true, uri: audioRecorder.uri };
+    if (screen === 'room') {
+      ws.current?.send(JSON.stringify({ action: 'message', room: roomCode, payload: voiceMsg }));
+      setRoomChat(prev => [...prev, { id: Date.now(), ...voiceMsg }]);
+    } else if (activeChat) {
+      ws.current?.send(JSON.stringify({ action: 'message', room: `private_${activeChat.code}`, payload: voiceMsg }));
+      setPrivateMessages(prev => ({
+        ...prev,
+        [activeChat.code]: [...(prev[activeChat.code] || []), { id: Date.now(), ...voiceMsg }],
+      }));
     }
   };
 
   const playVoice = async (uri) => { try { await player.replace({ uri }); await player.play(); } catch (e) {} };
 
-  const createRoom = (isLobby = false) => {
+  const saveIp = async () => {
+    await AsyncStorage.setItem('@vy_ip', tempIp);
+    setServerIp(tempIp);
+    setMyLocalIp(tempIp);
+    Alert.alert('Сохранено', tempIp);
+  };
+
+  const addContact = async () => {
     playClick();
-    const code = Math.random().toString(36).substring(2, 8).toUpperCase();
-    setRoomCode(code); setChat([]);
-    if (isLobby) {
-      setGameLobbies((prev) => [{ id: code, title: `Лобби ${code}`, ip: myLocalIp, players: 1, max: 8 }, ...prev]);
-    }
+    const id = searchId.trim().toUpperCase();
+    if (!id) return Alert.alert('Введите ID');
+    if (contacts.some(c => c.code === id)) return Alert.alert('Уже добавлен');
+    const newC = { code: id, name: id, lastMsg: 'Контакт добавлен', time: 'сейчас', online: true };
+    const updated = [newC, ...contacts];
+    setContacts(updated);
+    await AsyncStorage.setItem('@vy_contacts', JSON.stringify(updated));
+    setSearchId('');
+    Alert.alert('Добавлено', id);
+  };
+
+  const openPrivateChat = (contact) => {
+    playClick();
+    setActiveChat(contact);
+    setScreen('privateChat');
+  };
+
+  const createLobby = () => {
+    playClick();
+    const id = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const lobby = { id, title: `Лобби ${id}`, ip: myLocalIp, players: 1, max: 8 };
+    setLobbies(prev => [lobby, ...prev]);
+    setRoomCode(id);
+    setRoomChat([]);
     setScreen('room');
   };
 
-  const joinRoom = (code) => {
+  const joinLobby = (id) => {
     playClick();
-    if (code && code.length > 2) { setRoomCode(code.toUpperCase()); setChat([]); setScreen('room'); }
-    else Alert.alert('Ошибка', 'Введите ID');
+    setRoomCode(id);
+    setRoomChat([]);
+    setScreen('room');
   };
 
-  const copyCode = () => { playClick(); Clipboard.setString(roomCode); Alert.alert('Успех', 'Код скопирован!'); };
-
-  const sendMsg = () => {
+  const sendText = () => {
+    if (!msg.trim()) return;
     playClick();
-    if (msg.trim() && ws.current) {
-      const messageData = { user: name || 'Вы', text: msg, isVoice: false };
-      ws.current.send(JSON.stringify({ action: 'message', room: roomCode, payload: messageData }));
-      setChat((prev) => [...prev, { id: Date.now(), ...messageData }]); setMsg('');
+    const payload = { user: name, text: msg.trim(), isVoice: false };
+    if (screen === 'room') {
+      ws.current?.send(JSON.stringify({ action: 'message', room: roomCode, payload }));
+      setRoomChat(prev => [...prev, { id: Date.now(), ...payload }]);
+    } else if (activeChat) {
+      ws.current?.send(JSON.stringify({ action: 'message', room: `private_${activeChat.code}`, payload }));
+      setPrivateMessages(prev => ({
+        ...prev,
+        [activeChat.code]: [...(prev[activeChat.code] || []), { id: Date.now(), ...payload }],
+      }));
     }
+    setMsg('');
   };
 
-  const searchAndAddContact = async () => {
-    playClick();
-    if (!searchId.trim()) return Alert.alert('Ошибка', 'Введите ID');
-    const id = searchId.trim().toUpperCase();
-    if (contacts.some((c) => c.code === id)) return Alert.alert('Уже есть', 'Этот контакт уже добавлен');
-    const newContact = { id: Date.now(), code: id, name: id, lastMsg: 'Контакт добавлен', time: 'Сейчас', online: Math.random() > 0.4 };
-    const updated = [newContact, ...contacts];
-    setContacts(updated);
-    await AsyncStorage.setItem('@voiceyok_contacts', JSON.stringify(updated));
-    setSearchId('');
-    Alert.alert('Успех', `Контакт ${id} добавлен!`);
-  };
-
-  // Смена аватарки с телефона
-  const pickAvatarFromGallery = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') return Alert.alert('Ошибка', 'Нет доступа к галерее');
-    
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.5,
-    });
-    
-    if (!result.canceled && result.assets[0].uri) {
-      const uri = result.assets[0].uri;
-      setAvatar(uri);
-      await AsyncStorage.setItem('@voiceyok_avatar', uri);
-      setShowAvatarPicker(false);
-    }
-  };
-
-  const changeAvatarStub = async (url) => {
-    playClick();
+  const changeAvatar = async (url) => {
     setAvatar(url);
-    await AsyncStorage.setItem('@voiceyok_avatar', url);
+    await AsyncStorage.setItem('@vy_avatar', url);
     setShowAvatarPicker(false);
   };
 
-  // ====================== ЭКРАНЫ ======================
-
-  // Настройки
   if (screen === 'settings') {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Настройки</Text>
-          <SmoothButton onPress={() => setScreen('home')} style={{ padding: 5 }}><Ionicons name="close" size={28} color="#da373c" /></SmoothButton>
+          <SmoothButton onPress={() => setScreen('main')}><Ionicons name="close" size={26} color={COLORS.red} /></SmoothButton>
         </View>
-        <ScrollView style={{ padding: 20 }}>
-          <Text style={styles.sectionTitle}>АККАУНТ</Text>
-          <View style={styles.settingsCard}>
-            <TouchableOpacity style={styles.settingsItem}><Text style={styles.settingsText}>Привязать аккаунт (скоро)</Text><Ionicons name="chevron-forward" size={20} color="#71717a" /></TouchableOpacity>
-            <TouchableOpacity style={styles.settingsItem}><Text style={styles.settingsText}>Чёрный список</Text><Ionicons name="chevron-forward" size={20} color="#71717a" /></TouchableOpacity>
-          </View>
-          <Text style={styles.sectionTitle}>ТЕСТ: IP СЕРВЕРА</Text>
-          <View style={styles.settingsCard}>
-            <Text style={{ color: '#71717a', fontSize: 12, marginBottom: 10 }}>Текущий IP: {serverIp}</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="server-outline" size={20} color="#71717a" style={styles.inputIcon} />
-              <TextInput style={styles.input} value={tempIp} onChangeText={setTempIp} placeholder="192.168.x.x" placeholderTextColor="#71717a" keyboardType="numbers-and-punctuation" />
+        <ScrollView contentContainerStyle={{ padding: 20 }}>
+          <Text style={styles.sectionLabel}>СЕРВЕР</Text>
+          <View style={styles.card}>
+            <Text style={{ color: COLORS.muted, fontSize: 13, marginBottom: 10 }}>Текущий IP: {serverIp}</Text>
+            <View style={styles.inputRow}>
+              <Ionicons name="server-outline" size={18} color={COLORS.muted} />
+              <TextInput style={styles.input} value={tempIp} onChangeText={setTempIp} placeholder="192.168.x.x" placeholderTextColor={COLORS.muted} keyboardType="numbers-and-punctuation" />
             </View>
-            <SmoothButton style={styles.primaryBtn} onPress={saveNewIp}><Text style={styles.primaryBtnText}>Сохранить IP</Text></SmoothButton>
+            <SmoothButton style={styles.primaryBtn} onPress={saveIp}>
+              <Text style={styles.primaryBtnText}>Сохранить IP</Text>
+            </SmoothButton>
           </View>
         </ScrollView>
       </SafeAreaView>
     );
   }
 
-  // Комната
-  if (screen === 'room') {
+  if (screen === 'call') {
     return (
       <SafeAreaView style={styles.container}>
-        {isRecording && (
-          <View style={{ position: 'absolute', bottom: 85, right: 60, zIndex: 999 }}>
-            <View style={{ backgroundColor: '#da373c', paddingHorizontal: 20, paddingVertical: 8, borderRadius: 30, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="mic" size={16} color="#fff" /><Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{formatTime(recordDuration)}</Text>
+        <View style={styles.header}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={styles.headerTitle}>Звонок</Text>
+            <Text style={{ color: COLORS.green, fontWeight: '700' }}>{formatTime(callDuration)}</Text>
+          </View>
+          <SmoothButton onPress={() => { setCallMinimized(true); setScreen(roomCode ? 'room' : 'privateChat'); }}>
+            <Ionicons name="chevron-down" size={28} color={COLORS.muted} />
+          </SmoothButton>
+        </View>
+        <View style={styles.callArea}>
+          <View style={styles.callCard}>
+            <Text style={styles.callName}>{name}</Text>
+            <Text style={styles.callSub}>{myLocalIp}</Text>
+            <View style={{ marginTop: 20 }}>
+              <SmoothButton onPress={() => setMyMicOn(!myMicOn)}>
+                <Ionicons name={myMicOn ? 'mic' : 'mic-off'} size={32} color={myMicOn ? COLORS.green : COLORS.red} />
+              </SmoothButton>
             </View>
           </View>
-        )}
-        <View style={styles.roomHeaderCard}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Text style={styles.roomTitle}>Комната {roomCode}</Text><MaterialCommunityIcons name="skull" size={24} color="#23a559" /></View>
-            <SmoothButton style={styles.disconnectBtn} onPress={() => { if(ws.current) ws.current.close(); endCall(); setScreen('home'); }}><Ionicons name="log-out-outline" size={18} color="#fff" /><Text style={styles.disconnectText}>Выйти</Text></SmoothButton>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-            <SmoothButton style={styles.actionBtn} onPress={copyCode}><Ionicons name="copy-outline" size={16} color="#a1a1aa" /><Text style={styles.actionBtnText}>Копировать ID</Text></SmoothButton>
-            
-            {/* Кнопка добавления людей в комнату (ПЛЮСИК) */}
-            <SmoothButton style={styles.squareBtn} onPress={() => Alert.alert('Пригласить', 'Скопируйте ID комнаты и отправьте другу')}>
-              <Ionicons name="person-add" size={24} color="#fff" />
-            </SmoothButton>
-            
-            <SmoothButton style={[styles.squareBtn, { backgroundColor: isInCall ? '#da373c' : '#1f3a29' }]} onPress={startCall}>
-              <Ionicons name={isInCall ? "return-down-forward" : "call"} size={24} color="#fff" />
-            </SmoothButton>
+          <View style={[styles.callCard, { borderColor: COLORS.border }]}>
+            <Text style={styles.callName}>Собеседник</Text>
+            <Text style={styles.callSub}>{remoteStream ? 'Подключён' : 'Ожидание...'}</Text>
+            {remoteStream && <RTCView streamURL={remoteStream.toURL()} style={{ flex: 1, marginTop: 10 }} />}
           </View>
         </View>
-
-        <Animated.View style={{ marginHorizontal: 20, marginBottom: 10, opacity: cardAnim, transform: [{ scale: cardAnim.interpolate({ inputRange: [0, 1], outputRange: [0.01, 1] }) }, { translateX: cardAnim.interpolate({ inputRange: [0, 1], outputRange: [130, 0] }) }, { translateY: cardAnim.interpolate({ inputRange: [0, 1], outputRange: [-80, 0] }) }] }}>
-          <View style={styles.newParticipantCard}>
-            <View style={styles.avatarContainer}><Image source={{ uri: avatar }} style={{ width: 50, height: 50, borderRadius: 16 }} /><View style={styles.onlineDot} /></View>
-            <View style={{ flex: 1, marginLeft: 15 }}><Text style={styles.participantNameBig}>{name || 'Вы'}</Text></View>
-            <View style={{ alignItems: 'flex-end', gap: 10 }}>
-              <TouchableOpacity onPress={() => { Clipboard.setString(myLocalIp); Alert.alert("Успех", "IP скопирован"); }}><View style={styles.ipBadge}><Text style={styles.ipText}>{myLocalIp}</Text></View></TouchableOpacity>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MaterialCommunityIcons name="skull" size={16} color="#23a559" /><Text style={{ color: '#23a559', fontWeight: 'bold', fontSize: 12 }}>12 ms</Text></View>
-            </View>
-          </View>
-        </Animated.View>
-
-        <View style={styles.chatContainer}>
-          {chat.length === 0 && <Text style={styles.emptyText}>Чат пуст...</Text>}
-          <ScrollView>
-            {chat.map((m) => (
-              <Animatable.View key={m.id} animation="fadeInUp" duration={300}>
-                <View style={styles.msgBubble}>
-                  <Text style={styles.msgAuthor}>{m.user}</Text>
-                  {m.isVoice ? (
-                    <TouchableOpacity onPress={() => playVoice(m.uri)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <View style={{ backgroundColor: '#5865F2', padding: 8, borderRadius: 20 }}><Ionicons name="play" size={16} color="#fff" /></View>
-                      <View style={{ flex: 1 }}><Text style={styles.msgText}>Голосовое сообщение</Text><Text style={{ color: '#71717a', fontSize: 10 }}>{m.text.match(/\[Голосовое (.*)\]/)?.[1] || '00:00'}</Text></View>
-                    </TouchableOpacity>
-                  ) : (<Text style={styles.msgText}>{m.text}</Text>)}
-                </View>
-              </Animatable.View>
-            ))}
-          </ScrollView>
+        <View style={{ alignItems: 'center', paddingBottom: 40 }}>
+          <SmoothButton style={styles.endCallBtn} onPress={endCall}>
+            <Ionicons name="call" size={28} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
+          </SmoothButton>
         </View>
-
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.bottomBar}>
-            <TextInput style={styles.chatInput} placeholder="Сообщение..." placeholderTextColor="#71717a" value={msg} onChangeText={setMsg} />
-            <TouchableOpacity onPressIn={() => { if (!isRecording) handlePressIn(); }} onPressOut={() => { if (isRecording) handlePressOut(); }} activeOpacity={0.7} style={[styles.micBtnSmall, isRecording && { backgroundColor: '#da373c' }]}>
-              <Ionicons name={isRecording ? "mic" : "mic-outline"} size={22} color={isRecording ? "#fff" : "#a1a1aa"} />
-            </TouchableOpacity>
-            <SmoothButton style={styles.sendBtn} onPress={sendMsg}><Ionicons name="send" size={20} color="#fff" /></SmoothButton>
-          </View>
-        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
 
-  // Звонок
-  if (screen === 'call') {
+  if (screen === 'room') {
     return (
-      <Animated.View style={[styles.container, { opacity: callScreenAnim, transform: [{ scale: callScreenAnim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }]}>
-        <View style={styles.header}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Text style={styles.headerTitle}>Звонок</Text><Text style={{ color: '#23a559', fontWeight: 'bold' }}>{formatTime(callDuration)}</Text></View>
-          <SmoothButton onPress={minimizeCall} style={{ padding: 5 }}><Ionicons name="chevron-down" size={32} color="#a1a1aa" /></SmoothButton>
-        </View>
-        <View style={styles.callGrid}>
-          <View style={styles.callSquare}>
-             <View style={styles.callSquareHeader}><Text style={styles.callSquareName}>{name || 'Вы'}</Text><Text style={styles.callSquareIp}>{myLocalIp}</Text></View>
-             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MaterialCommunityIcons name="skull" size={20} color="#23a559" /><Text style={{ color: '#23a559', fontWeight: 'bold', fontSize: 12 }}>12 ms</Text></View>
-                <SmoothButton onPress={() => setMyMicOn(!myMicOn)} activeScale={0.8}>
-                  <PulseIcon active={myMicOn && isSpeaking} color={myMicOn ? "#23a559" : "#da373c"} isMuted={!myMicOn} />
-                </SmoothButton>
-             </View>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.roomHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={styles.roomTitle}>Комната {roomCode}</Text>
+            <MaterialCommunityIcons name="skull" size={20} color={COLORS.green} />
           </View>
-          <View style={[styles.callSquare, { borderColor: '#27272a' }]}>
-             <View style={styles.callSquareHeader}><Text style={styles.callSquareName}>Собеседник</Text><Text style={styles.callSquareIp}>{remoteStream ? 'Подключен' : 'Ожидание...'}</Text></View>
-             {remoteStream && <RTCView streamURL={remoteStream.toURL()} style={{ flex: 1, width: '100%' }} objectFit="cover" />}
-             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MaterialCommunityIcons name="skull" size={20} color={remoteStream ? "#23a559" : "#f1c40f"} /><Text style={{ color: remoteStream ? "#23a559" : "#f1c40f", fontWeight: 'bold', fontSize: 12 }}>{remoteStream ? '12 ms' : '-- ms'}</Text></View>
-                <Ionicons name="mic" size={28} color="#3f3f46" />
-             </View>
-          </View>
+          <SmoothButton style={styles.exitBtn} onPress={() => { setScreen('main'); setRoomCode(''); }}>
+            <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>Выйти</Text>
+          </SmoothButton>
         </View>
-        <View style={{ padding: 30, alignItems: 'center' }}><SmoothButton style={styles.endCallBtn} onPress={endCall}><Ionicons name="call" size={30} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} /></SmoothButton></View>
-      </Animated.View>
+        <View style={{ flexDirection: 'row', paddingHorizontal: 16, gap: 10, marginBottom: 12 }}>
+          <SmoothButton style={styles.smallBtn} onPress={() => { Clipboard.setString(roomCode); Alert.alert('Скопировано'); }}>
+            <Ionicons name="copy-outline" size={16} color={COLORS.muted} />
+            <Text style={{ color: COLORS.muted, fontSize: 13 }}>ID</Text>
+          </SmoothButton>
+          <SmoothButton style={[styles.smallBtn, { backgroundColor: COLORS.green + '22' }]} onPress={startCall}>
+            <Ionicons name="call" size={16} color={COLORS.green} />
+            <Text style={{ color: COLORS.green, fontSize: 13 }}>Звонок</Text>
+          </SmoothButton>
+        </View>
+        <ScrollView style={{ flex: 1, paddingHorizontal: 16 }}>
+          {roomChat.length === 0 && <Text style={styles.empty}>Чат комнаты пуст</Text>}
+          {roomChat.map(m => (
+            <View key={m.id} style={styles.bubble}>
+              <Text style={styles.bubbleAuthor}>{m.user}</Text>
+              {m.isVoice ? (
+                <TouchableOpacity onPress={() => playVoice(m.uri)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={styles.playBtn}><Ionicons name="play" size={14} color="#fff" /></View>
+                  <Text style={styles.bubbleText}>Голосовое</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.bubbleText}>{m.text}</Text>
+              )}
+            </View>
+          ))}
+        </ScrollView>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={styles.inputBar}>
+            <TextInput style={styles.chatInput} placeholder="Сообщение..." placeholderTextColor={COLORS.muted} value={msg} onChangeText={setMsg} />
+            <TouchableOpacity onPressIn={handlePressIn} onPressOut={handlePressOut} style={[styles.micBtn, isRecording && { backgroundColor: COLORS.red }]}>
+              <Ionicons name={isRecording ? 'mic' : 'mic-outline'} size={20} color={isRecording ? '#fff' : COLORS.muted} />
+            </TouchableOpacity>
+            <SmoothButton style={styles.sendBtn} onPress={sendText}>
+              <Ionicons name="send" size={18} color="#fff" />
+            </SmoothButton>
+          </View>
+        </KeyboardAvoidingView>
+        {isInCall && callMinimized && (
+          <View style={styles.miniCall}>
+            <TouchableOpacity style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => { setCallMinimized(false); setScreen('call'); }}>
+              <Ionicons name="call" size={18} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '600' }}>{formatTime(callDuration)}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setCallMinimized(false)} style={{ padding: 6 }}>
+              <Ionicons name="close" size={18} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        )}
+      </SafeAreaView>
     );
   }
 
-  // Главный экран
+  if (screen === 'privateChat' && activeChat) {
+    const messages = privateMessages[activeChat.code] || [];
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <SmoothButton onPress={() => { setScreen('main'); setActiveChat(null); }}>
+            <Ionicons name="chevron-back" size={26} color={COLORS.text} />
+          </SmoothButton>
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={styles.headerTitle}>{activeChat.name}</Text>
+            <Text style={{ color: COLORS.muted, fontSize: 12 }}>{activeChat.code}</Text>
+          </View>
+          <SmoothButton onPress={startCall}>
+            <Ionicons name="call" size={22} color={COLORS.green} />
+          </SmoothButton>
+        </View>
+        <ScrollView style={{ flex: 1, padding: 16 }}>
+          {messages.length === 0 && <Text style={styles.empty}>Начните переписку</Text>}
+          {messages.map(m => (
+            <View key={m.id} style={[styles.bubble, m.user === name && styles.bubbleMine]}>
+              {m.isVoice ? (
+                <TouchableOpacity onPress={() => playVoice(m.uri)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={styles.playBtn}><Ionicons name="play" size={14} color="#fff" /></View>
+                  <Text style={styles.bubbleText}>Голосовое</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.bubbleText}>{m.text}</Text>
+              )}
+            </View>
+          ))}
+        </ScrollView>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={styles.inputBar}>
+            <TextInput style={styles.chatInput} placeholder="Сообщение..." placeholderTextColor={COLORS.muted} value={msg} onChangeText={setMsg} />
+            <TouchableOpacity onPressIn={handlePressIn} onPressOut={handlePressOut} style={[styles.micBtn, isRecording && { backgroundColor: COLORS.red }]}>
+              <Ionicons name={isRecording ? 'mic' : 'mic-outline'} size={20} color={isRecording ? '#fff' : COLORS.muted} />
+            </TouchableOpacity>
+            <SmoothButton style={styles.sendBtn} onPress={sendText}>
+              <Ionicons name="send" size={18} color="#fff" />
+            </SmoothButton>
+          </View>
+        </KeyboardAvoidingView>
+        {isInCall && callMinimized && (
+          <View style={styles.miniCall}>
+            <TouchableOpacity style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => { setCallMinimized(false); setScreen('call'); }}>
+              <Ionicons name="call" size={18} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '600' }}>{formatTime(callDuration)}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setCallMinimized(false)}>
+              <Ionicons name="close" size={18} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <MaterialCommunityIcons name="skull" size={32} color="#23a559" />
-          <Text style={styles.logoText}>voice yok</Text>
+      <StatusBar barStyle="light-content" />
+      <View style={styles.topBar}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <MaterialCommunityIcons name="skull" size={28} color={COLORS.green} />
+          <Text style={styles.logo}>voice yok</Text>
         </View>
-        <SmoothButton style={styles.settingsBtn} onPress={() => { setScreen('settings'); if (vibrationEnabled) Vibration.vibrate(10); }}>
-          <Ionicons name="settings-outline" size={24} color="#a1a1aa" />
+        <SmoothButton style={styles.iconBtn} onPress={() => setScreen('settings')}>
+          <Ionicons name="settings-outline" size={22} color={COLORS.muted} />
         </SmoothButton>
       </View>
 
       <View style={{ flex: 1 }}>
-        {/* ========== ЧАТЫ ========== */}
-        {activeTab === 'chats' && (
-          <View style={{ flex: 1 }}>
-            <View style={{ paddingHorizontal: 20, marginBottom: 10, flexDirection: 'row', gap: 10 }}>
-              <View style={[styles.searchBar, { flex: 1 }]}>
-                <Ionicons name="search" size={20} color="#71717a" />
-                <TextInput style={styles.searchInput} placeholder="Введите ID друга..." placeholderTextColor="#71717a" value={searchId} onChangeText={setSearchId} autoCapitalize="characters" />
+        {tab === 'home' && (
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
+            <Text style={styles.sectionTitle}>Друзья</Text>
+            <View style={styles.friendsRow}>
+              <View style={styles.friendCard}>
+                <Image source={{ uri: avatar }} style={styles.friendAvatar} />
+                <Text style={styles.friendName} numberOfLines={1}>{name}</Text>
               </View>
-              <TouchableOpacity style={styles.addButton} onPress={searchAndAddContact}>
-                <Ionicons name="person-add" size={24} color="#fff" />
-              </TouchableOpacity>
+              <SmoothButton style={styles.addFriendBtn} onPress={() => setTab('chat')}>
+                <Ionicons name="add" size={24} color={COLORS.primary} />
+                <Text style={{ color: COLORS.primary, fontWeight: '600', marginTop: 4 }}>Add</Text>
+              </SmoothButton>
             </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 12 }}>
+              <Text style={styles.sectionTitle}>Call rooms</Text>
+              <SmoothButton style={styles.createBtn} onPress={createLobby}>
+                <Ionicons name="add" size={16} color="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>Create</Text>
+              </SmoothButton>
+            </View>
+            {lobbies.map(l => (
+              <SmoothButton key={l.id} style={styles.lobbyCard} onPress={() => joinLobby(l.id)}>
+                <View style={styles.lobbyIcon}><Ionicons name="door" size={22} color={COLORS.primary} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.lobbyTitle}>{l.title}</Text>
+                  <Text style={styles.lobbySub}>{l.players}/{l.max} · {l.ip}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={COLORS.muted} />
+              </SmoothButton>
+            ))}
+          </ScrollView>
+        )}
 
-            <ScrollView>
-              {contacts.length === 0 && <Text style={{ color: '#71717a', textAlign: 'center', marginTop: 50 }}>Нет контактов. Добавьте друга по ID.</Text>}
-              {contacts.map((item) => (
-                <TouchableOpacity key={item.id} style={styles.chatItem} onPress={() => Alert.alert('Скоро', 'Личные чаты будут позже')}>
-                  <View style={[styles.chatAvatar, { backgroundColor: item.online ? '#1f3a29' : '#3b2d5c' }]}>
-                    <Text style={styles.chatAvatarText}>{item.name[0]}</Text>
-                    {item.online && <View style={styles.onlineIndicator} />}
+        {tab === 'chat' && (
+          <View style={{ flex: 1 }}>
+            <View style={styles.searchRow}>
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={18} color={COLORS.muted} />
+                <TextInput style={styles.searchInput} placeholder="ID друга..." placeholderTextColor={COLORS.muted} value={searchId} onChangeText={setSearchId} autoCapitalize="characters" />
+              </View>
+              <SmoothButton style={styles.addBtn} onPress={addContact}>
+                <Ionicons name="person-add" size={20} color="#fff" />
+              </SmoothButton>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingBottom: 100 }}>
+              {contacts.length === 0 && <Text style={styles.empty}>Добавь друга по ID</Text>}
+              {contacts.map(c => (
+                <TouchableOpacity key={c.code} style={styles.chatItem} onPress={() => openPrivateChat(c)}>
+                  <View style={[styles.chatAvatar, { backgroundColor: c.online ? '#1a3a2a' : '#2a2a3a' }]}>
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 18 }}>{c.name[0]}</Text>
+                    {c.online && <View style={styles.onlineDot} />}
                   </View>
-                  <View style={styles.chatInfo}>
-                    <View style={styles.chatRow}>
-                      <Text style={styles.chatName}>{item.name}</Text>
-                      <Text style={styles.chatTime}>{item.time}</Text>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={styles.chatName}>{c.name}</Text>
+                      <Text style={styles.chatTime}>{c.time}</Text>
                     </View>
-                    <Text style={styles.chatLastMsg} numberOfLines={1}>{item.lastMsg}</Text>
+                    <Text style={styles.chatLast} numberOfLines={1}>{c.lastMsg}</Text>
                   </View>
                 </TouchableOpacity>
               ))}
@@ -539,119 +630,63 @@ export default function App() {
           </View>
         )}
 
-        {/* ========== ИГРОВАЯ ЗОНА ========== */}
-        {activeTab === 'games' && (
-          <ScrollView contentContainerStyle={{ padding: 20 }}>
-            <Text style={{ color: '#fafafa', fontSize: 24, fontWeight: 'bold', marginBottom: 20 }}>Игровая зона</Text>
-            <SmoothButton style={[styles.primaryBtn, { marginBottom: 20 }]} onPress={() => createRoom(true)}>
-              <Text style={styles.primaryBtnText}>+ Создать лобби</Text>
-              <Ionicons name="add" size={20} color="#fff" />
-            </SmoothButton>
-            {gameLobbies.length === 0 && <Text style={{ color: '#71717a', textAlign: 'center', marginTop: 50 }}>Нет активных лобби. Создайте первое!</Text>}
-            {gameLobbies.map((lobby) => (
-              <View key={lobby.id} style={styles.lobbyCard}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>{lobby.title}</Text>
-                  <Text style={{ color: '#23a559', fontSize: 12 }}>IP: {lobby.ip}</Text>
-                </View>
-                <Text style={{ color: '#71717a', marginTop: 5 }}>Игроков: {lobby.players}/{lobby.max}</Text>
-                <SmoothButton style={[styles.primaryBtn, { marginTop: 15, backgroundColor: '#1f3a29' }]} onPress={() => joinRoom(lobby.id)}>
-                  <Text style={styles.primaryBtnText}>Присоединиться</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#fff" />
-                </SmoothButton>
-              </View>
-            ))}
-          </ScrollView>
-        )}
-
-        {/* ========== ПРОФИЛЬ ========== */}
-        {activeTab === 'profile' && (
-          <ScrollView contentContainerStyle={{ padding: 20, alignItems: 'center' }}>
+        {tab === 'profile' && (
+          <ScrollView contentContainerStyle={{ padding: 20, alignItems: 'center', paddingBottom: 120 }}>
             <TouchableOpacity onPress={() => setShowAvatarPicker(true)}>
-              <View style={styles.profileAvatar}>
-                <Image source={{ uri: avatar }} style={{ width: '100%', height: '100%', borderRadius: 60 }} />
-                <View style={{ position: 'absolute', bottom: 0, right: 0, backgroundColor: '#5865F2', padding: 5, borderRadius: 15 }}><Ionicons name="camera" size={20} color="#fff" /></View>
+              <View style={styles.profileAvatarWrap}>
+                <Image source={{ uri: avatar }} style={styles.profileAvatar} />
+                <View style={styles.cameraBadge}><Ionicons name="camera" size={16} color="#fff" /></View>
               </View>
             </TouchableOpacity>
-            <Text style={{ color: '#fff', fontSize: 26, fontWeight: 'bold', marginTop: 15 }}>{name}</Text>
-            <Text style={{ color: '#71717a', fontSize: 14, marginTop: 5 }}>ID: {userCode}</Text>
-
+            <Text style={styles.profileName}>{name}</Text>
+            <Text style={styles.profileId}>ID: {userCode}</Text>
             <View style={{ width: '100%', marginTop: 30 }}>
-              <Text style={styles.sectionTitle}>НАСТРОЙКИ ПРОФИЛЯ</Text>
-              <View style={styles.settingsCard}>
-                <TouchableOpacity style={styles.settingsItem} onPress={() => Alert.alert('Скоро', 'Изменение имени будет позже')}><Text style={styles.settingsText}>Изменить имя</Text><Ionicons name="chevron-forward" size={20} color="#71717a" /></TouchableOpacity>
-                <TouchableOpacity style={styles.settingsItem} onPress={() => setScreen('settings')}><Text style={styles.settingsText}>Настройки сервера</Text><Ionicons name="chevron-forward" size={20} color="#71717a" /></TouchableOpacity>
+              <Text style={styles.sectionLabel}>НАСТРОЙКИ</Text>
+              <View style={styles.card}>
+                <TouchableOpacity style={styles.settingsRow} onPress={() => Alert.alert('Скоро', 'Смена имени будет позже')}>
+                  <Text style={styles.settingsText}>Изменить имя</Text>
+                  <Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.settingsRow} onPress={() => setScreen('settings')}>
+                  <Text style={styles.settingsText}>Настройки сервера</Text>
+                  <Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+                </TouchableOpacity>
               </View>
             </View>
           </ScrollView>
         )}
       </View>
 
-      {/* Плавающая плашка звонка (в стиле WhatsApp) */}
-      {isCallMinimized && isInCall && (
-        <View style={styles.floatingCallBar}>
-          {/* Иконка звонка и таймер */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-            <Ionicons name="call" size={20} color="#fff" />
-            <Text style={{ color: '#fff', fontWeight: 'bold', marginLeft: 8, fontSize: 14 }}>
-              {formatTime(callDuration)}
-            </Text>
-          </View>
-
-          {/* Кнопка Mute/Unmute */}
-          <TouchableOpacity style={styles.barButton} onPress={() => setMyMicOn(!myMicOn)}>
-            <Ionicons name={myMicOn ? "mic" : "mic-off"} size={20} color={myMicOn ? "#fff" : "#da373c"} />
+      {isInCall && callMinimized && screen === 'main' && (
+        <View style={[styles.miniCall, { bottom: 100 }]}>
+          <TouchableOpacity style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => { setCallMinimized(false); setScreen('call'); }}>
+            <Ionicons name="call" size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '600' }}>{formatTime(callDuration)}</Text>
           </TouchableOpacity>
-
-          {/* Кнопка Вернуться в звонок */}
-          <TouchableOpacity style={styles.barButton} onPress={restoreCall}>
-            <Ionicons name="expand" size={20} color="#fff" />
-          </TouchableOpacity>
-
-          {/* Кнопка Закрыть плашку (свернуть в фон) */}
-          <TouchableOpacity style={styles.barButton} onPress={() => setIsCallMinimized(false)}>
-            <Ionicons name="close" size={20} color="#a1a1aa" />
+          <TouchableOpacity onPress={() => setCallMinimized(false)}>
+            <Ionicons name="close" size={18} color="#fff" />
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Нижняя панель вкладок */}
       <View style={styles.tabBar}>
-        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('chats')}>
-          <Ionicons name={activeTab === 'chats' ? "chatbubbles" : "chatbubbles-outline"} size={24} color={activeTab === 'chats' ? "#5865F2" : "#71717a"} />
-          <Text style={[styles.tabText, activeTab === 'chats' && { color: '#5865F2' }]}>Чаты</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('games')}>
-          <Ionicons name={activeTab === 'games' ? "game-controller" : "game-controller-outline"} size={24} color={activeTab === 'games' ? "#5865F2" : "#71717a"} />
-          <Text style={[styles.tabText, activeTab === 'games' && { color: '#5865F2' }]}>Игры</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('profile')}>
-          <Ionicons name={activeTab === 'profile' ? "person" : "person-outline"} size={24} color={activeTab === 'profile' ? "#5865F2" : "#71717a"} />
-          <Text style={[styles.tabText, activeTab === 'profile' && { color: '#5865F2' }]}>Профиль</Text>
-        </TouchableOpacity>
+        <PillTab icon={tab === 'home' ? 'home' : 'home-outline'} label="Home" active={tab === 'home'} onPress={() => setTab('home')} />
+        <PillTab icon={tab === 'chat' ? 'chatbubbles' : 'chatbubbles-outline'} label="Chat" active={tab === 'chat'} onPress={() => setTab('chat')} />
+        <PillTab icon={tab === 'profile' ? 'person' : 'person-outline'} label="Profile" active={tab === 'profile'} onPress={() => setTab('profile')} />
       </View>
 
-      {/* Модалка выбора аватарки */}
       <Modal visible={showAvatarPicker} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold', marginBottom: 15 }}>Выбери аватарку</Text>
-            
-            {/* Кнопка загрузки с телефона */}
-            <TouchableOpacity style={styles.galleryButton} onPress={pickAvatarFromGallery}>
-              <Ionicons name="images" size={20} color="#fff" />
-              <Text style={{ color: '#fff', marginLeft: 10, fontWeight: 'bold' }}>Загрузить с телефона</Text>
-            </TouchableOpacity>
-
-            <Text style={{ color: '#71717a', marginTop: 20, marginBottom: 10 }}>Или выбери из готовых:</Text>
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={{ color: COLORS.text, fontSize: 18, fontWeight: '700', marginBottom: 16 }}>Аватар</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
-              {AVATAR_STUBS.map((url, i) => (
-                <TouchableOpacity key={i} onPress={() => changeAvatarStub(url)}>
-                  <Image source={{ uri: url }} style={{ width: 70, height: 70, borderRadius: 35, borderWidth: avatar === url ? 3 : 0, borderColor: '#23a559' }} />
+              {AVATARS.map((url, i) => (
+                <TouchableOpacity key={i} onPress={() => changeAvatar(url)}>
+                  <Image source={{ uri: url }} style={{ width: 64, height: 64, borderRadius: 32, borderWidth: avatar === url ? 3 : 0, borderColor: COLORS.green }} />
                 </TouchableOpacity>
               ))}
             </View>
-            <SmoothButton style={[styles.primaryBtn, { marginTop: 20, backgroundColor: '#da373c' }]} onPress={() => setShowAvatarPicker(false)}>
+            <SmoothButton style={[styles.primaryBtn, { marginTop: 20, backgroundColor: COLORS.red }]} onPress={() => setShowAvatarPicker(false)}>
               <Text style={styles.primaryBtnText}>Закрыть</Text>
             </SmoothButton>
           </View>
@@ -662,97 +697,70 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#09090b' },
-  logoText: { fontSize: 22, fontWeight: 'bold', color: '#fff' },
-  settingsBtn: { backgroundColor: '#18181b', padding: 10, borderRadius: 12, borderWidth: 1, borderColor: '#27272a' },
-  profileAvatar: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#3b2d5c', justifyContent: 'center', alignItems: 'center', marginTop: 20 },
-  sectionTitle: { color: '#71717a', fontSize: 12, fontWeight: 'bold', marginBottom: 10, marginLeft: 10, marginTop: 20 },
-  settingsCard: { backgroundColor: '#121214', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: '#27272a' },
-  settingsItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 18, borderBottomWidth: 1, borderBottomColor: '#27272a' },
-  settingsText: { color: '#fff', fontSize: 16 },
-  searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#121214', borderRadius: 12, paddingHorizontal: 15, paddingVertical: 10, borderWidth: 1, borderColor: '#27272a' },
-  searchInput: { flex: 1, color: '#fff', marginLeft: 10, fontSize: 16 },
-  addButton: { backgroundColor: '#23a559', width: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  chatItem: { flexDirection: 'row', padding: 15, borderBottomWidth: 1, borderBottomColor: '#18181b' },
-  chatAvatar: { width: 55, height: 55, borderRadius: 27.5, justifyContent: 'center', alignItems: 'center', position: 'relative' },
-  chatAvatarText: { color: '#fff', fontSize: 22, fontWeight: 'bold' },
-  onlineIndicator: { position: 'absolute', bottom: 2, right: 2, width: 14, height: 14, borderRadius: 7, backgroundColor: '#23a559', borderWidth: 2, borderColor: '#09090b' },
-  chatInfo: { flex: 1, marginLeft: 15, justifyContent: 'center' },
-  chatRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
-  chatName: { color: '#fff', fontSize: 17, fontWeight: 'bold' },
-  chatTime: { color: '#71717a', fontSize: 12 },
-  chatLastMsg: { color: '#a1a1aa', fontSize: 14 },
-  fab: { position: 'absolute', bottom: 20, right: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: '#5865F2', justifyContent: 'center', alignItems: 'center', elevation: 5 },
-  lobbyCard: { backgroundColor: '#121214', borderRadius: 16, padding: 15, marginBottom: 15, borderWidth: 1, borderColor: '#27272a' },
-  tabBar: { flexDirection: 'row', backgroundColor: '#121214', borderTopWidth: 1, borderTopColor: '#27272a', paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 25 : 10 },
-  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  tabText: { fontSize: 12, fontWeight: '600', color: '#71717a' },
-  
-  // Плавающая плашка звонка
-  floatingCallBar: {
-    position: 'absolute',
-    bottom: 80,
-    left: 15,
-    right: 15,
-    backgroundColor: '#1f3a29',
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 4,
-    zIndex: 100,
-  },
-  barButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 8,
-  },
-
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, backgroundColor: '#121214', borderBottomWidth: 1, borderBottomColor: '#27272a' },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#fafafa' },
-  roomHeaderCard: { backgroundColor: '#121214', margin: 20, padding: 20, borderRadius: 20, borderWidth: 1, borderColor: '#27272a', zIndex: 10 },
-  roomTitle: { color: '#fafafa', fontSize: 20, fontWeight: 'bold' },
-  disconnectBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#da373c', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, gap: 5 },
-  disconnectText: { color: '#fff', fontSize: 13, fontWeight: 'bold' },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#18181b', paddingHorizontal: 15, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: '#27272a', gap: 8 },
-  actionBtnText: { color: '#a1a1aa', fontSize: 14, fontWeight: '600' },
-  squareBtn: { backgroundColor: '#18181b', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#27272a', justifyContent: 'center', alignItems: 'center' },
-  chatContainer: { flex: 1, paddingHorizontal: 20, justifyContent: 'center' },
-  emptyText: { color: '#71717a', textAlign: 'center', fontSize: 16 },
-  msgBubble: { backgroundColor: '#121214', padding: 15, borderRadius: 16, marginBottom: 10, alignSelf: 'flex-start', maxWidth: '85%', borderWidth: 1, borderColor: '#27272a' },
-  msgAuthor: { color: '#5865F2', fontSize: 12, fontWeight: 'bold', marginBottom: 5 },
-  msgText: { color: '#fafafa', fontSize: 15 },
-  bottomBar: { flexDirection: 'row', padding: 20, backgroundColor: '#121214', borderTopWidth: 1, borderTopColor: '#27272a', alignItems: 'center', gap: 10 },
-  micBtnSmall: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#18181b', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#27272a' },
-  chatInput: { flex: 1, backgroundColor: '#09090b', borderRadius: 24, paddingHorizontal: 20, paddingVertical: 12, color: '#fafafa', borderWidth: 1, borderColor: '#27272a' },
-  sendBtn: { backgroundColor: '#5865F2', width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
-  callGrid: { flex: 1, padding: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 15, justifyContent: 'center', alignContent: 'center' },
-  callSquare: { backgroundColor: '#121214', borderWidth: 1, borderColor: '#5865F2', borderRadius: 24, padding: 20, width: '45%', aspectRatio: 1, justifyContent: 'space-between' },
-  callSquareHeader: { width: '100%', zIndex: 2 },
-  callSquareName: { color: '#fafafa', fontSize: 18, fontWeight: 'bold' },
-  callSquareIp: { color: '#a1a1aa', fontSize: 12, marginTop: 2 },
-  endCallBtn: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#da373c', justifyContent: 'center', alignItems: 'center' },
-  newParticipantCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#121214', padding: 15, borderRadius: 16, borderWidth: 1, borderColor: '#5865F2', position: 'relative' },
-  avatarContainer: { position: 'relative' },
-  onlineDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#23a559', position: 'absolute', bottom: -2, right: -2, borderWidth: 2, borderColor: '#121214' },
-  participantNameBig: { color: '#fafafa', fontSize: 18, fontWeight: 'bold' },
-  ipBadge: { backgroundColor: '#0f2e2d', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  ipText: { color: '#23a559', fontSize: 12, fontWeight: 'bold' },
-  primaryBtn: { flexDirection: 'row', backgroundColor: '#5865F2', borderRadius: 16, padding: 18, justifyContent: 'space-between', alignItems: 'center' },
-  primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  inputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#09090b', borderRadius: 16, borderWidth: 1, borderColor: '#27272a', paddingHorizontal: 15, marginBottom: 20 },
-  input: { flex: 1, color: '#fafafa', paddingVertical: 16, fontSize: 16 },
-  inputIcon: { marginRight: 10 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center' },
-  modalContent: { backgroundColor: '#121214', borderRadius: 20, padding: 25, width: width * 0.85, alignItems: 'center', borderWidth: 1, borderColor: '#27272a' },
-  galleryButton: { flexDirection: 'row', backgroundColor: '#1f3a29', padding: 15, borderRadius: 12, width: '100%', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#23a559' },
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
+  logo: { fontSize: 20, fontWeight: '800', color: COLORS.text },
+  iconBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: COLORS.card, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
+  sectionTitle: { color: COLORS.text, fontSize: 18, fontWeight: '700' },
+  sectionLabel: { color: COLORS.muted, fontSize: 12, fontWeight: '600', marginBottom: 8, marginLeft: 4 },
+  friendsRow: { flexDirection: 'row', gap: 14, marginTop: 12 },
+  friendCard: { alignItems: 'center', width: 72 },
+  friendAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: COLORS.card2 },
+  friendName: { color: COLORS.text, fontSize: 12, marginTop: 6, textAlign: 'center' },
+  addFriendBtn: { width: 72, height: 72, borderRadius: 36, borderWidth: 1.5, borderColor: COLORS.primary, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' },
+  createBtn: { flexDirection: 'row', backgroundColor: COLORS.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, alignItems: 'center' },
+  lobbyCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card, borderRadius: 16, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: COLORS.border, gap: 12 },
+  lobbyIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.card2, justifyContent: 'center', alignItems: 'center' },
+  lobbyTitle: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
+  lobbySub: { color: COLORS.muted, fontSize: 12, marginTop: 2 },
+  searchRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 10, marginBottom: 8 },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card, borderRadius: 14, paddingHorizontal: 12, borderWidth: 1, borderColor: COLORS.border, gap: 8 },
+  searchInput: { flex: 1, color: COLORS.text, paddingVertical: 12, fontSize: 15 },
+  addBtn: { width: 48, height: 48, borderRadius: 14, backgroundColor: COLORS.green, justifyContent: 'center', alignItems: 'center' },
+  chatItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
+  chatAvatar: { width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center' },
+  onlineDot: { position: 'absolute', bottom: 1, right: 1, width: 13, height: 13, borderRadius: 7, backgroundColor: COLORS.green, borderWidth: 2, borderColor: COLORS.bg },
+  chatName: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
+  chatTime: { color: COLORS.muted, fontSize: 12 },
+  chatLast: { color: COLORS.muted, fontSize: 13, marginTop: 2 },
+  profileAvatarWrap: { position: 'relative' },
+  profileAvatar: { width: 110, height: 110, borderRadius: 55 },
+  cameraBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: COLORS.primary, width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
+  profileName: { color: COLORS.text, fontSize: 24, fontWeight: '800', marginTop: 14 },
+  profileId: { color: COLORS.muted, fontSize: 14, marginTop: 4 },
+  card: { backgroundColor: COLORS.card, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, overflow: 'hidden' },
+  settingsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  settingsText: { color: COLORS.text, fontSize: 15 },
+  tabBar: { position: 'absolute', bottom: 20, left: 20, right: 20, flexDirection: 'row', backgroundColor: COLORS.card, borderRadius: 28, padding: 6, borderWidth: 1, borderColor: COLORS.border, gap: 4 },
+  pill: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 22, gap: 2 },
+  pillActive: { backgroundColor: COLORS.card2 },
+  pillText: { fontSize: 11, fontWeight: '600', color: COLORS.muted },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  headerTitle: { color: COLORS.text, fontSize: 18, fontWeight: '700' },
+  roomHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 },
+  roomTitle: { color: COLORS.text, fontSize: 18, fontWeight: '700' },
+  exitBtn: { backgroundColor: COLORS.red, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 },
+  smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.card, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border },
+  bubble: { backgroundColor: COLORS.card, padding: 12, borderRadius: 14, marginBottom: 8, maxWidth: '80%', alignSelf: 'flex-start', borderWidth: 1, borderColor: COLORS.border },
+  bubbleMine: { alignSelf: 'flex-end', backgroundColor: COLORS.primary + '22', borderColor: COLORS.primary + '44' },
+  bubbleAuthor: { color: COLORS.primary, fontSize: 11, fontWeight: '600', marginBottom: 3 },
+  bubbleText: { color: COLORS.text, fontSize: 15 },
+  playBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
+  inputBar: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 8, borderTopWidth: 1, borderTopColor: COLORS.border, backgroundColor: COLORS.card },
+  chatInput: { flex: 1, backgroundColor: COLORS.bg, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, color: COLORS.text, borderWidth: 1, borderColor: COLORS.border },
+  micBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.card2, justifyContent: 'center', alignItems: 'center' },
+  sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
+  callArea: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'center', gap: 16, padding: 20 },
+  callCard: { width: '42%', aspectRatio: 0.85, backgroundColor: COLORS.card, borderRadius: 20, borderWidth: 1, borderColor: COLORS.primary, padding: 16, justifyContent: 'space-between' },
+  callName: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
+  callSub: { color: COLORS.muted, fontSize: 12, marginTop: 2 },
+  endCallBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: COLORS.red, justifyContent: 'center', alignItems: 'center' },
+  miniCall: { position: 'absolute', right: 16, bottom: 100, flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.green, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, gap: 8, elevation: 8, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8 },
+  empty: { color: COLORS.muted, textAlign: 'center', marginTop: 40, fontSize: 15 },
+  primaryBtn: { backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.bg, borderRadius: 12, paddingHorizontal: 12, marginBottom: 14, borderWidth: 1, borderColor: COLORS.border, gap: 8 },
+  input: { flex: 1, color: COLORS.text, paddingVertical: 12, fontSize: 15 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center' },
+  modalCard: { backgroundColor: COLORS.card, borderRadius: 20, padding: 24, width: width * 0.85, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
 });
