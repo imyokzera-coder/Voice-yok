@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   StyleSheet, Text, View, TextInput, SafeAreaView, ScrollView, KeyboardAvoidingView,
   Platform, Clipboard, Alert, Animated, TouchableOpacity, Vibration,
-  Image, Modal, Dimensions, Pressable, StatusBar
+  Image, Modal, Dimensions, Pressable, StatusBar, PanResponder
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAudioRecorder, AudioModule, RecordingPresets, useAudioPlayer } from 'expo-audio';
@@ -23,6 +23,22 @@ const COLORS = {
   red: '#e74c3c',
   text: '#f0f0f5',
   muted: '#8b8b9a',
+  pill: '#3f3f46',
+};
+
+// Генерация короткого "позывного" IP (как у MoleTun)
+const generateCallsign = () => {
+  const a = Math.floor(Math.random() * 90) + 10;
+  const b = Math.floor(Math.random() * 90) + 10;
+  const c = Math.floor(Math.random() * 9) + 1;
+  return `10.${a}.${b}.${c}`;
+};
+
+// Цвет пинга: зелёный ≤69, жёлтый 70-119, красный ≥120
+const getPingColor = (ms) => {
+  if (ms <= 69) return COLORS.green;
+  if (ms <= 119) return '#fbbf24';
+  return COLORS.red;
 };
 
 const SmoothButton = ({ onPress, style, children, activeScale = 0.94 }) => {
@@ -43,21 +59,51 @@ const SmoothButton = ({ onPress, style, children, activeScale = 0.94 }) => {
   );
 };
 
-// Компактная плашка активного звонка (как в Telegram)
-const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => (
-  <View style={mcStyles.wrap}>
-    <TouchableOpacity style={mcStyles.cell} onPress={onOpen}>
-      <Ionicons name="call" size={15} color="#fff" />
-      <Text style={mcStyles.timer}>{duration}</Text>
-    </TouchableOpacity>
-    <TouchableOpacity style={mcStyles.cell} onPress={onToggleMute}>
-      <Ionicons name={muted ? 'mic-off' : 'mic'} size={15} color={muted ? '#7dffb0' : '#fff'} />
-    </TouchableOpacity>
-    <TouchableOpacity style={mcStyles.cell} onPress={onHide}>
-      <Ionicons name="close" size={15} color="#fff" />
-    </TouchableOpacity>
-  </View>
-);
+// Перетаскиваемая плашка звонка (серая, как в Telegram)
+const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
+  const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 5 || Math.abs(g.dy) > 5,
+      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
+      onPanResponderRelease: (_, g) => {
+        if (Math.abs(g.dx) < 5 && Math.abs(g.dy) < 5) {
+          onOpen();
+        }
+        Animated.spring(pan, {
+          toValue: { x: 0, y: 0 },
+          useNativeDriver: false,
+          speed: 20,
+          bounciness: 10,
+        }).start();
+      },
+    })
+  ).current;
+
+  return (
+    <Animated.View
+      style={[
+        mcStyles.wrap,
+        { transform: [{ translateX: pan.x }, { translateY: pan.y }] },
+      ]}
+      {...panResponder.panHandlers}
+    >
+      <TouchableOpacity style={mcStyles.cell} onPress={onOpen} activeOpacity={0.7}>
+        <Ionicons name="call" size={15} color="#fff" />
+        <Text style={mcStyles.timer}>{duration}</Text>
+      </TouchableOpacity>
+      <View style={mcStyles.divider} />
+      <TouchableOpacity style={mcStyles.cell} onPress={onToggleMute} activeOpacity={0.7}>
+        <Ionicons name={muted ? 'mic-off' : 'mic'} size={15} color={muted ? '#fca5a5' : '#fff'} />
+      </TouchableOpacity>
+      <View style={mcStyles.divider} />
+      <TouchableOpacity style={mcStyles.cell} onPress={onHide} activeOpacity={0.7}>
+        <Ionicons name="close" size={15} color="#fff" />
+      </TouchableOpacity>
+    </Animated.View>
+  );
+};
 
 const mcStyles = StyleSheet.create({
   wrap: {
@@ -65,47 +111,48 @@ const mcStyles = StyleSheet.create({
     right: 14,
     bottom: 96,
     flexDirection: 'row',
-    backgroundColor: COLORS.green,
-    borderRadius: 12,
+    backgroundColor: COLORS.pill,
+    borderRadius: 14,
     overflow: 'hidden',
-    elevation: 8,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
     zIndex: 50,
   },
   cell: {
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    borderRightWidth: 1,
-    borderRightColor: 'rgba(0,0,0,0.22)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  timer: { color: '#fff', fontSize: 10, fontWeight: '700', marginTop: 1 },
+  divider: {
+    width: 1,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  timer: { color: '#fff', fontSize: 10, fontWeight: '700', marginTop: 2 },
 });
 
 export default function App() {
   const [screen, setScreen] = useState('main');
   const [tab, setTab] = useState('home');
-
   const [name, setName] = useState('Yokzera');
   const [userCode, setUserCode] = useState('');
   const [avatar, setAvatar] = useState(null);
-
   const [serverIp, setServerIp] = useState('192.168.0.101');
   const [tempIp, setTempIp] = useState('192.168.0.101');
-  const [myLocalIp, setMyLocalIp] = useState('192.168.0.101');
-
+  const [myLocalIp, setMyLocalIp] = useState('');
   const [contacts, setContacts] = useState([]);
   const [searchId, setSearchId] = useState('');
   const [activeChat, setActiveChat] = useState(null);
   const [privateMessages, setPrivateMessages] = useState({});
   const [msg, setMsg] = useState('');
-
   const [lobbies, setLobbies] = useState([]);
   const [roomCode, setRoomCode] = useState('');
   const [roomName, setRoomName] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newRoomName, setNewRoomName] = useState('');
-
   const [isInCall, setIsInCall] = useState(false);
   const [callMinimized, setCallMinimized] = useState(false);
   const [callPillHidden, setCallPillHidden] = useState(false);
@@ -113,9 +160,11 @@ export default function App() {
   const [callDuration, setCallDuration] = useState(0);
   const [myMicOn, setMyMicOn] = useState(true);
   const [remoteStream, setRemoteStream] = useState(null);
-
   const [isRecording, setIsRecording] = useState(false);
   const [recordDuration, setRecordDuration] = useState(0);
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [newNameInput, setNewNameInput] = useState('');
+  const [connectionToast, setConnectionToast] = useState(null);
 
   const ws = useRef(null);
   const peerConnection = useRef(null);
@@ -129,6 +178,9 @@ export default function App() {
   const clickBusy = useRef(false);
   const lastClickAt = useRef(0);
 
+  // Имитация пинга (потом заменишь на реальный замер)
+  const currentPing = 12;
+
   // ====================== INIT ======================
   useEffect(() => {
     (async () => {
@@ -137,8 +189,16 @@ export default function App() {
         if (savedIp) {
           setServerIp(savedIp);
           setTempIp(savedIp);
-          setMyLocalIp(savedIp);
         }
+
+        // Генерация позывного IP (короткий, как у MoleTun)
+        let savedCallsign = await AsyncStorage.getItem('@vy_callsign');
+        if (!savedCallsign) {
+          savedCallsign = generateCallsign();
+          await AsyncStorage.setItem('@vy_callsign', savedCallsign);
+        }
+        setMyLocalIp(savedCallsign);
+
         let code = await AsyncStorage.getItem('@vy_code');
         if (!code) {
           code = 'YOK' + Math.random().toString(36).substring(2, 7).toUpperCase();
@@ -206,6 +266,12 @@ export default function App() {
 
   const formatTime = (s) =>
     `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+
+  // Уведомление о подключении (как в MoleTun/Tailscale)
+  const showConnectionToast = (message) => {
+    setConnectionToast(message);
+    setTimeout(() => setConnectionToast(null), 3500);
+  };
 
   // ====================== WEBSOCKET + WEBRTC ======================
   useEffect(() => {
@@ -381,12 +447,14 @@ export default function App() {
     playClick();
     const id = searchId.trim().toUpperCase();
     if (!id) return Alert.alert('Введите ID');
+    if (id === userCode) return Alert.alert('Ошибка', 'Нельзя добавить себя');
     if (contacts.some(c => c.code === id)) return Alert.alert('Уже добавлен');
     const newC = { code: id, name: id, lastMsg: 'Контакт добавлен', time: 'сейчас', online: true };
     const updated = [newC, ...contacts];
     setContacts(updated);
     await AsyncStorage.setItem('@vy_contacts', JSON.stringify(updated));
     setSearchId('');
+    showConnectionToast(`Добавлен контакт: ${id}`);
   };
 
   const openPrivateChat = (contact) => {
@@ -407,7 +475,6 @@ export default function App() {
     if (lobbies.some(l => l.title.toLowerCase() === title.toLowerCase())) {
       return Alert.alert('Название уже занято');
     }
-
     const id = Math.random().toString(36).substring(2, 8).toUpperCase();
     const lobby = {
       id,
@@ -416,16 +483,15 @@ export default function App() {
       players: 1,
       max: 8,
     };
-
     const updated = [lobby, ...lobbies];
     setLobbies(updated);
     await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updated));
-
     setRoomCode(id);
     setRoomName(title);
     setRoomMinimized(false);
     setShowCreateModal(false);
     setScreen('room');
+    showConnectionToast(`Комната создана • Позывной: ${myLocalIp}`);
   };
 
   const joinLobby = (lobby) => {
@@ -434,12 +500,23 @@ export default function App() {
     setRoomName(lobby.title);
     setRoomMinimized(false);
     setScreen('room');
+    showConnectionToast(`Подключено к ${lobby.title} • ${lobby.ip}`);
   };
 
   const deleteLobby = async (id) => {
     const updated = lobbies.filter(l => l.id !== id);
     setLobbies(updated);
     await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updated));
+  };
+
+  const saveName = async () => {
+    const trimmed = newNameInput.trim();
+    if (!trimmed) return;
+    setName(trimmed);
+    await AsyncStorage.setItem('@vy_name', trimmed);
+    setShowNameModal(false);
+    setNewNameInput('');
+    showConnectionToast(`Ник изменён: ${trimmed}`);
   };
 
   // ====================== SCREENS ======================
@@ -493,7 +570,6 @@ export default function App() {
             <Text style={{ color: COLORS.green, fontWeight: '700' }}>{formatTime(callDuration)}</Text>
           </View>
         </View>
-
         <View style={styles.callArea}>
           <View style={styles.callCard}>
             <Text style={styles.callName}>{name}</Text>
@@ -509,7 +585,6 @@ export default function App() {
             <Text style={styles.callSub}>{remoteStream ? 'Подключён' : 'Ожидание...'}</Text>
           </View>
         </View>
-
         <View style={{ alignItems: 'center', paddingBottom: 40 }}>
           <SmoothButton style={styles.endCallBtn} onPress={endCall}>
             <Ionicons name="call" size={28} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
@@ -519,106 +594,115 @@ export default function App() {
     );
   }
 
-  // ROOM (LOBBY)
+  // ROOM (LOBBY) — стиль MoleTun
   if (screen === 'room') {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.roomHeader}>
-          <View style={{ flex: 1, marginRight: 10 }}>
-            <Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Комната'}</Text>
-            <TouchableOpacity onPress={() => { Clipboard.setString(roomCode); Alert.alert('Скопировано', roomCode); }}>
-              <Text style={{ color: COLORS.muted, fontSize: 12 }}>ID: {roomCode} ⧉</Text>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+          {/* Верхняя карточка комнаты */}
+          <View style={styles.roomTopCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <Text style={{ color: COLORS.text, fontSize: 20, fontWeight: '800' }} numberOfLines={1}>
+                  Комната {roomCode}
+                </Text>
+                <View style={styles.statusBadge}>
+                  <View style={styles.statusDot} />
+                  <Text style={styles.statusText}>Активна</Text>
+                </View>
+              </View>
+              <SmoothButton style={styles.disconnectBtnBig} onPress={() => {
+                setRoomMinimized(false);
+                setScreen('main');
+                setRoomCode('');
+                setRoomName('');
+              }}>
+                <Ionicons name="log-out-outline" size={18} color="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 6 }}>Отключиться</Text>
+              </SmoothButton>
+            </View>
+
+            {/* Кнопки действий */}
+            <View style={styles.roomActionsRow}>
+              <TouchableOpacity
+                style={styles.roomActionBtn}
+                onPress={() => { Clipboard.setString(roomCode); Alert.alert('Скопировано', roomCode); }}
+              >
+                <Ionicons name="copy-outline" size={18} color={COLORS.primary} />
+                <Text style={{ color: COLORS.primary, fontWeight: '600', marginLeft: 8 }}>Копировать ID</Text>
+              </TouchableOpacity>
+              <View style={{ width: 1, backgroundColor: COLORS.border, marginHorizontal: 12 }} />
+              <TouchableOpacity
+                style={styles.roomActionBtn}
+                onPress={() => Alert.alert('Ссылка', `voiceyok://join/${roomCode}`)}
+              >
+                <Ionicons name="link" size={18} color="#a78bfa" />
+                <Text style={{ color: '#a78bfa', fontWeight: '600', marginLeft: 8 }}>Поделиться ссылкой</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Статистика: участники + пинг (без таймера) */}
+            <View style={styles.roomStatsRow}>
+              <View style={styles.roomStat}>
+                <Ionicons name="people-outline" size={18} color={COLORS.muted} />
+                <Text style={styles.roomStatText}>1/8</Text>
+              </View>
+              <View style={styles.roomStat}>
+                <MaterialCommunityIcons name="skull" size={18} color={getPingColor(currentPing)} />
+                <Text style={[styles.roomStatText, { color: getPingColor(currentPing) }]}>{currentPing} ms</Text>
+              </View>
+              <View style={styles.roomStat}>
+                <View style={[styles.statusDotSmall, { backgroundColor: getPingColor(currentPing) }]} />
+                <Text style={styles.roomStatText}>Online</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity onPress={() => Alert.alert('Продлить', 'Функция в разработке')}>
+              <Text style={{ color: '#f59e0b', fontWeight: '700', textAlign: 'center', marginTop: 16, fontSize: 15 }}>
+                Продлить время
+              </Text>
             </TouchableOpacity>
           </View>
-          <SmoothButton style={styles.minBtn} onPress={() => {
-            setRoomMinimized(true);
-            setScreen('main');
-          }}>
-            <Ionicons name="chevron-down" size={22} color={COLORS.text} />
-          </SmoothButton>
-          <SmoothButton style={styles.exitBtn} onPress={() => {
-            setRoomMinimized(false);
-            setScreen('main');
-            setRoomCode('');
-            setRoomName('');
-          }}>
-            <Text style={{ color: '#fff', fontWeight: '600' }}>Выйти</Text>
-          </SmoothButton>
-        </View>
 
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
-          {/* Big summary card */}
-          <View style={styles.bigCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View>
-                <Text style={{ color: COLORS.muted, fontSize: 13 }}>Участники</Text>
-                <Text style={{ color: COLORS.text, fontSize: 28, fontWeight: '800' }}>1 / 8</Text>
+          {/* Карточка участника (ты) — с черепком вместо короны */}
+          <View style={styles.memberCard}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <View style={styles.memberAvatar}>
+                <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{name[0]?.toUpperCase()}</Text>
+                <View style={styles.memberOnlineDot} />
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: COLORS.muted, fontSize: 13 }}>Тип</Text>
-                <Text style={{ color: COLORS.green, fontSize: 16, fontWeight: '700' }}>P2P Local</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Info cards */}
-          <View style={styles.infoGrid}>
-            <View style={styles.infoCard}>
-              <Ionicons name="wifi" size={20} color={COLORS.primary} />
-              <Text style={styles.infoLabel}>Local IP</Text>
-              <Text style={styles.infoValue}>{myLocalIp}</Text>
-            </View>
-            <View style={styles.infoCard}>
-              <MaterialCommunityIcons name="skull" size={20} color={COLORS.green} />
-              <Text style={styles.infoLabel}>Ping</Text>
-              <Text style={styles.infoValue}>12 ms</Text>
-            </View>
-          </View>
-
-          {/* Participants */}
-          <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>Участники</Text>
-          <View style={styles.participantCard}>
-            <View style={styles.participantLeft}>
-              <View style={styles.participantAvatar}>
-                <Text style={{ color: '#fff', fontWeight: '700' }}>{name[0]}</Text>
-              </View>
-              <View>
-                <Text style={{ color: COLORS.text, fontWeight: '600' }}>{name} (Вы)</Text>
-                <Text style={{ color: COLORS.muted, fontSize: 12 }}>{myLocalIp}</Text>
-              </View>
-            </View>
-            <Text style={{ color: COLORS.green, fontWeight: '600' }}>12 ms</Text>
-          </View>
-
-          {/* Invite */}
-          <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>Пригласить</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {contacts.map(c => (
-              <SmoothButton key={c.code} style={styles.inviteChip} onPress={() => Alert.alert('Приглашение', `Отправлено ${c.name}`)}>
-                <View style={styles.inviteAvatar}>
-                  <Text style={{ color: '#fff', fontWeight: '700' }}>{c.name[0]}</Text>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={styles.memberName}>{name}</Text>
+                  <MaterialCommunityIcons name="skull" size={16} color={COLORS.green} />
                 </View>
-                <Text style={styles.inviteName} numberOfLines={1}>{c.name}</Text>
-              </SmoothButton>
-            ))}
-          </ScrollView>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                  <MaterialCommunityIcons name="skull" size={12} color={getPingColor(currentPing)} />
+                  <Text style={{ color: getPingColor(currentPing), fontSize: 13, fontWeight: '600' }}>{currentPing} ms</Text>
+                </View>
+              </View>
+            </View>
 
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border }}>
+              <View style={styles.memberIpBadge}>
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{myLocalIp}</Text>
+              </View>
+              <View style={styles.memberYouBadge}>
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>ВЫ</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Кнопки внизу */}
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 20 }}>
             <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.green + '22' }]} onPress={startCall}>
               <Ionicons name="call" size={18} color={COLORS.green} />
               <Text style={{ color: COLORS.green, fontWeight: '600' }}>Звонок</Text>
             </SmoothButton>
-            <SmoothButton style={styles.actionBtn} onPress={() => {
-              Clipboard.setString(roomCode);
-              Alert.alert('Скопировано');
-            }}>
-              <Ionicons name="copy-outline" size={18} color={COLORS.muted} />
-              <Text style={{ color: COLORS.muted, fontWeight: '600' }}>Копировать ID</Text>
-            </SmoothButton>
           </View>
         </ScrollView>
 
-        {/* Mini call pill */}
+        {/* Мини-плашка звонка */}
         {isInCall && callMinimized && !callPillHidden && (
           <MiniCallPill
             duration={formatTime(callDuration)}
@@ -659,7 +743,6 @@ export default function App() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
-
       <View style={styles.topBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <MaterialCommunityIcons name="skull" size={26} color={COLORS.green} />
@@ -669,7 +752,6 @@ export default function App() {
           <Ionicons name="settings-outline" size={20} color={COLORS.muted} />
         </SmoothButton>
       </View>
-
       <View style={{ flex: 1 }}>
         {/* HOME */}
         {tab === 'home' && (
@@ -691,7 +773,6 @@ export default function App() {
                 <Text style={{ color: COLORS.primary, fontWeight: '600', fontSize: 12, marginTop: 2 }}>Add</Text>
               </SmoothButton>
             </View>
-
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Комнаты</Text>
               <SmoothButton style={styles.createBtn} onPress={openCreateModal}>
@@ -699,11 +780,9 @@ export default function App() {
                 <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>Create</Text>
               </SmoothButton>
             </View>
-
             {lobbies.length === 0 && (
               <Text style={styles.empty}>Нет комнат. Создай первую!</Text>
             )}
-
             {lobbies.map(l => (
               <View key={l.id} style={styles.lobbyRow}>
                 <TouchableOpacity style={styles.lobbyCard} onPress={() => joinLobby(l)} activeOpacity={0.8}>
@@ -782,8 +861,42 @@ export default function App() {
                 </View>
               </View>
             </TouchableOpacity>
-            <Text style={styles.profileName}>{name}</Text>
-            <Text style={styles.profileId}>ID: {userCode}</Text>
+
+            {/* Имя — кликабельно, можно сменить */}
+            <TouchableOpacity
+              onPress={() => { setNewNameInput(name); setShowNameModal(true); }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 }}
+            >
+              <Text style={styles.profileName}>{name}</Text>
+              <Ionicons name="pencil" size={16} color={COLORS.muted} />
+            </TouchableOpacity>
+
+            {/* ID — кликабельно, копируется */}
+            <TouchableOpacity
+              onPress={() => { Clipboard.setString(userCode); Alert.alert('Скопировано', `ID: ${userCode}`); }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}
+            >
+              <Text style={styles.profileId}>ID: {userCode}</Text>
+              <Ionicons name="copy-outline" size={14} color={COLORS.muted} />
+            </TouchableOpacity>
+
+            {/* Позывной IP */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+              <Ionicons name="wifi" size={14} color={COLORS.green} />
+              <Text style={[styles.profileId, { color: COLORS.green }]}>Позывной: {myLocalIp}</Text>
+            </View>
+
+            {/* Кнопка "Скопировать позывной" */}
+            <TouchableOpacity
+              style={styles.copyCallsignBtn}
+              onPress={() => {
+                Clipboard.setString(myLocalIp);
+                Alert.alert('Скопировано', `Позывной: ${myLocalIp}\n\nОтправь этот IP другу, чтобы он подключился к твоему миру (Terraria, Minecraft и т.д.)`);
+              }}
+            >
+              <Ionicons name="copy-outline" size={16} color={COLORS.green} />
+              <Text style={{ color: COLORS.green, fontWeight: '600', fontSize: 13, marginLeft: 8 }}>Скопировать позывной</Text>
+            </TouchableOpacity>
 
             <View style={{ width: '100%', marginTop: 28 }}>
               <Text style={styles.sectionLabel}>НАСТРОЙКИ</Text>
@@ -798,7 +911,15 @@ export default function App() {
         )}
       </View>
 
-      {/* Mini call pill на главной (звонок работает, даже если плашку скрыли) */}
+      {/* Уведомление о подключении (как в MoleTun/Tailscale) */}
+      {connectionToast && (
+        <View style={styles.connectionToast}>
+          <Ionicons name="checkmark-circle" size={18} color="#fff" />
+          <Text style={styles.connectionToastText}>{connectionToast}</Text>
+        </View>
+      )}
+
+      {/* Мини-плашка звонка на главной */}
       {isInCall && callMinimized && screen === 'main' && !callPillHidden && (
         <MiniCallPill
           duration={formatTime(callDuration)}
@@ -809,7 +930,7 @@ export default function App() {
         />
       )}
 
-      {/* Плашка свёрнутой комнаты — вернуться */}
+      {/* Плашка свёрнутой комнаты */}
       {roomMinimized && roomCode && screen === 'main' && (
         <TouchableOpacity style={styles.roomPill} onPress={() => { setRoomMinimized(false); setScreen('room'); }}>
           <Ionicons name="game-controller" size={16} color={COLORS.primary} />
@@ -818,7 +939,7 @@ export default function App() {
         </TouchableOpacity>
       )}
 
-      {/* BOTTOM TAB BAR — FIXED */}
+      {/* BOTTOM TAB BAR */}
       <View style={styles.tabBar}>
         <TouchableOpacity style={styles.tabItem} onPress={() => setTab('home')}>
           <Ionicons name={tab === 'home' ? 'home' : 'home-outline'} size={22} color={tab === 'home' ? COLORS.primary : COLORS.muted} />
@@ -834,7 +955,7 @@ export default function App() {
         </TouchableOpacity>
       </View>
 
-      {/* CREATE ROOM MODAL — FIXED */}
+      {/* CREATE ROOM MODAL */}
       <Modal visible={showCreateModal} transparent animationType="fade">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
@@ -853,6 +974,32 @@ export default function App() {
               </TouchableOpacity>
               <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.primary }]} onPress={createLobby}>
                 <Text style={styles.modalBtnText}>Создать</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* CHANGE NAME MODAL */}
+      <Modal visible={showNameModal} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Сменить ник</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Новый ник"
+              placeholderTextColor={COLORS.muted}
+              value={newNameInput}
+              onChangeText={setNewNameInput}
+              autoFocus
+              maxLength={20}
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.card2 }]} onPress={() => setShowNameModal(false)}>
+                <Text style={styles.modalBtnText}>Отмена</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.primary }]} onPress={saveName}>
+                <Text style={styles.modalBtnText}>Сохранить</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1007,14 +1154,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  profileName: { color: COLORS.text, fontSize: 22, fontWeight: '800', marginTop: 12 },
-  profileId: { color: COLORS.muted, fontSize: 13, marginTop: 3 },
+  profileName: { color: COLORS.text, fontSize: 22, fontWeight: '800' },
+  profileId: { color: COLORS.muted, fontSize: 13 },
+  copyCallsignBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.card,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginTop: 12,
+  },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
     overflow: 'hidden',
+    padding: 14,
   },
   settingsRow: {
     flexDirection: 'row',
@@ -1023,8 +1182,6 @@ const styles = StyleSheet.create({
     padding: 15,
   },
   settingsText: { color: COLORS.text, fontSize: 15 },
-
-  // FIXED TAB BAR
   tabBar: {
     position: 'absolute',
     bottom: 18,
@@ -1032,245 +1189,3 @@ const styles = StyleSheet.create({
     right: 16,
     height: 62,
     flexDirection: 'row',
-    backgroundColor: COLORS.card,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 2,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.muted,
-  },
-
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  headerTitle: { color: COLORS.text, fontSize: 17, fontWeight: '700' },
-  roomHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-  },
-  roomTitle: { color: COLORS.text, fontSize: 19, fontWeight: '700' },
-  exitBtn: {
-    backgroundColor: COLORS.red,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 11,
-  },
-  minBtn: {
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    width: 40,
-    height: 40,
-    borderRadius: 11,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  roomPill: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 96,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    elevation: 6,
-    zIndex: 40,
-  },
-  roomPillText: { color: COLORS.text, fontWeight: '700', fontSize: 14, flex: 1 },
-  bigCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 12,
-  },
-  infoGrid: { flexDirection: 'row', gap: 10 },
-  infoCard: {
-    flex: 1,
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 4,
-  },
-  infoLabel: { color: COLORS.muted, fontSize: 12 },
-  infoValue: { color: COLORS.text, fontSize: 15, fontWeight: '700' },
-  participantCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  participantLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  participantAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.card2,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  inviteChip: { alignItems: 'center', marginRight: 14, width: 60 },
-  inviteAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: COLORS.card2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  inviteName: { color: COLORS.text, fontSize: 11, textAlign: 'center' },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.card,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  callArea: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 14,
-    padding: 20,
-  },
-  callCard: {
-    width: '42%',
-    aspectRatio: 0.9,
-    backgroundColor: COLORS.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    padding: 14,
-    justifyContent: 'space-between',
-  },
-  callName: { color: COLORS.text, fontSize: 15, fontWeight: '700' },
-  callSub: { color: COLORS.muted, fontSize: 12 },
-  endCallBtn: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: COLORS.red,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  miniCall: {
-    position: 'absolute',
-    right: 16,
-    bottom: 90,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.green,
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    gap: 8,
-    elevation: 6,
-  },
-  empty: { color: COLORS.muted, textAlign: 'center', marginTop: 36, fontSize: 14 },
-  primaryBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.bg,
-    borderRadius: 11,
-    paddingHorizontal: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 8,
-  },
-  input: { flex: 1, color: COLORS.text, paddingVertical: 11, fontSize: 15 },
-
-  // FIXED MODAL
-  modalBg: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 18,
-    padding: 22,
-    width: width * 0.85,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  modalTitle: {
-    color: COLORS.text,
-    fontSize: 17,
-    fontWeight: '700',
-    marginBottom: 14,
-    textAlign: 'center',
-  },
-  modalInput: {
-    backgroundColor: COLORS.bg,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: COLORS.text,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 18,
-  },
-  modalButtons: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  modalBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  modalBtnText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-});
