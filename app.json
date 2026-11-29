@@ -13,6 +13,7 @@
       "bundleIdentifier": "com.yourname.voiceyok",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Микрофон для звонков.",
+        "NSPhotoLibraryUsageDescription": "Доступ к галерее для выбора аватарки.",
         "UIBackgroundModes": ["audio", "voip"]
       }
     },
@@ -29,7 +30,9 @@
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.INTERNET",
         "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MICROPHONE"
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -51,11 +54,17 @@
             "usesCleartextTraffic": true
           }
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Разрешить доступ к галерее для выбора аватарки."
+        }
       ]
     ],
     "extra": {
       "eas": {
-        "projectId": "7a3fab10-475d-4d09-a679-7f718736e5bc"
+        "projectId": "4e711c2c-c249-4dc9-9bb2-fe8bc06a5719"
       }
     }
   }
