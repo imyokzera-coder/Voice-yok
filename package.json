@@ -17,7 +17,8 @@
     "@config-plugins/react-native-webrtc": "*",
     "react-native-animatable": "*",
     "expo-build-properties": "*",
-    "@react-native-async-storage/async-storage": "*"
+    "@react-native-async-storage/async-storage": "*",
+    "expo-image-picker": "*"
   },
   "scripts": {
     "start": "expo start",
