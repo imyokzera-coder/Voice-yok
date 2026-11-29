@@ -43,6 +43,7 @@ const LANG = {
     cancel: 'Отмена', save: 'Сохранить', deleteQ: 'Удалить?', deleteW: 'Удалить',
     privateWip: 'Личный чат (в разработке)', sent: 'Отправлено', nameTaken: 'Название уже занято',
     micErr: 'Нет доступа к микрофону', galErr: 'Нужен доступ к галерее', callErr: 'Ошибка звонка',
+    noContacts: 'У вас пока нет друзей. Добавьте их во вкладке Chat.',
   },
   en: {
     settings: 'Settings', server: 'SERVER', currentIp: 'Current IP', saveIp: 'Save IP',
@@ -60,6 +61,7 @@ const LANG = {
     cancel: 'Cancel', save: 'Save', deleteQ: 'Delete?', deleteW: 'Delete',
     privateWip: 'Private chat (WIP)', sent: 'Sent', nameTaken: 'Name taken',
     micErr: 'No microphone access', galErr: 'Need gallery access', callErr: 'Call error',
+    noContacts: 'You have no friends yet. Add them in the Chat tab.',
   },
 };
 
@@ -199,6 +201,9 @@ export default function App() {
   const [showNameModal, setShowNameModal] = useState(false);
   const [newNameInput, setNewNameInput] = useState('');
   const [connectionToast, setConnectionToast] = useState(null);
+  
+  // Для модалки приглашения
+  const [showInviteModal, setShowInviteModal] = useState(false);
 
   const [language, setLanguage] = useState('ru');
   const [connectionType, setConnectionType] = useState('p2p');
@@ -521,6 +526,13 @@ export default function App() {
     setNewNameInput('');
   };
 
+  // Приглашение друга
+  const inviteFriend = (friend) => {
+    playClick();
+    setShowInviteModal(false);
+    showConnectionToast(`Приглашение отправлено: ${friend.name}`);
+  };
+
   // ====================== SCREENS ======================
 
   if (screen === 'settings') {
@@ -647,14 +659,14 @@ export default function App() {
                 <Ionicons name="copy-outline" size={16} color={COLORS.muted} />
                 <Text style={{ color: COLORS.muted, fontWeight: '600', fontSize: 13 }}>{t.copyId}</Text>
               </SmoothButton>
-              <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.primary + '22', flex: 1 }]} onPress={() => Alert.alert(t.invite, 'Выберите друга из списка')}>
+              <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.primary + '22', flex: 1 }]} onPress={() => { playClick(); setShowInviteModal(true); }}>
                 <Ionicons name="person-add" size={16} color={COLORS.primary} />
                 <Text style={{ color: COLORS.primary, fontWeight: '600', fontSize: 13 }}>{t.invite}</Text>
               </SmoothButton>
             </View>
           </View>
 
-          {/* Синяя карточка участника (теперь она над списком) */}
+          {/* Синяя карточка участника */}
           <Text style={[styles.sectionTitle, { marginBottom: 12 }]}>{t.participants}</Text>
           
           <View style={styles.connectCard}>
@@ -690,7 +702,7 @@ export default function App() {
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.invite}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {contacts.map(c => (
-              <SmoothButton key={c.code} style={styles.inviteChip} onPress={() => Alert.alert(t.invite, `${t.sent} ${c.name}`)}>
+              <SmoothButton key={c.code} style={styles.inviteChip} onPress={() => inviteFriend(c)}>
                 <View style={styles.inviteAvatar}><Text style={{ color: '#fff', fontWeight: '700' }}>{c.name[0]}</Text></View>
                 <Text style={styles.inviteName} numberOfLines={1}>{c.name}</Text>
               </SmoothButton>
@@ -708,6 +720,38 @@ export default function App() {
             onHide={() => setCallPillHidden(true)}
           />
         )}
+
+        {/* Модалка приглашения */}
+        <Modal visible={showInviteModal} transparent animationType="slide">
+          <View style={styles.modalBg}>
+            <View style={[styles.modalCard, { maxHeight: '70%' }]}>
+              <Text style={styles.modalTitle}>{t.invite}</Text>
+              <ScrollView>
+                {contacts.length === 0 && (
+                  <Text style={{ color: COLORS.muted, textAlign: 'center', marginVertical: 20 }}>
+                    {t.noContacts}
+                  </Text>
+                )}
+                {contacts.map((c) => (
+                  <View key={c.code} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.card2, justifyContent: 'center', alignItems: 'center' }}>
+                        <Text style={{ color: '#fff', fontWeight: '700' }}>{c.name[0]}</Text>
+                      </View>
+                      <Text style={{ color: COLORS.text, fontSize: 15 }}>{c.name}</Text>
+                    </View>
+                    <SmoothButton style={{ backgroundColor: COLORS.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 }} onPress={() => inviteFriend(c)}>
+                      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>{t.invite}</Text>
+                    </SmoothButton>
+                  </View>
+                ))}
+              </ScrollView>
+              <SmoothButton style={[styles.primaryBtn, { marginTop: 16, backgroundColor: COLORS.red }]} onPress={() => setShowInviteModal(false)}>
+                <Text style={styles.primaryBtnText}>{t.cancel}</Text>
+              </SmoothButton>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     );
   }
