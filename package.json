@@ -4,7 +4,7 @@
   "main": "index.js",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
-    "@react-native-async-storage/async-storage": "~1.23.4",
+    "@react-native-async-storage/async-storage": "~1.22.0",
     "expo": "~51.0.0",
     "expo-asset": "~9.0.3",
     "expo-audio": "~13.7.0",
