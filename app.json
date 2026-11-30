@@ -43,7 +43,6 @@
     "NSPhotoLibraryUsageDescription": "Доступ к галерее для выбора аватарки.",
     "UIBackgroundModes": ["audio", "voip"]
   }
-   ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
