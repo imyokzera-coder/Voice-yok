@@ -1,14 +1,15 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  StyleSheet, Text, View, TextInput, SafeAreaView, ScrollView,
+  StyleSheet, Text, View, TextInput, SafeAreaView, ScrollView, KeyboardAvoidingView,
   Platform, Clipboard, Alert, Animated, TouchableOpacity, Vibration,
-  Image, Modal, Dimensions, Pressable, StatusBar, PanResponder, FlatList, KeyboardAvoidingView
+  Image, Modal, Dimensions, Pressable, StatusBar, FlatList, PanResponder
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAudioRecorder, AudioModule, RecordingPresets, useAudioPlayer } from 'expo-audio';
 import { RTCPeerConnection, RTCView, mediaDevices, RTCIceCandidate, RTCSessionDescription } from 'react-native-webrtc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import Peer from 'peerjs';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -31,17 +32,17 @@ const LANG = {
     participants: 'Участники', type: 'Тип', invite: 'Пригласить', copyId: 'Копировать ID',
     copied: 'Скопировано', enterId: 'Введите ID', alreadyAdded: 'Уже добавлен',
     cannotAddSelf: 'Нельзя добавить себя', roomName: 'Название комнаты', changeNick: 'Сменить ник',
-    newNick: 'Новый ник', callsign: 'Позывной', connected: 'Подключено', you: 'ВЫ',
+    newNick: 'Новый ник', callsign: 'Peer ID', connected: 'Подключено', you: 'ВЫ',
     peer: 'Собеседник', connectedShort: 'Подключён', waiting: 'Ожидание...', youShort: 'Вы',
     cancel: 'Отмена', save: 'Сохранить', deleteQ: 'Удалить?', deleteW: 'Удалить',
     privateWip: 'Личный чат', sent: 'Отправлено', nameTaken: 'Название уже занято',
     micErr: 'Нет доступа к микрофону', galErr: 'Нужен доступ к галерее', callErr: 'Ошибка звонка',
-    noContacts: 'Нет друзей для приглашения', newChat: 'Новый чат',
-    newGroup: 'Новая группа', search: 'Поиск по ID...', writeMsg: 'Сообщение...', send: 'Отправить',
+    noContacts: 'Нет друзей для приглашения', search: 'Поиск по ID...', writeMsg: 'Сообщение...',
     personalChat: 'Личный чат', createGroup: 'Создать группу', groupName: 'Название группы',
     friendId: 'ID друга', deleteChat: 'Удалить чат', deleteChatQ: 'Удалить этот чат?',
-    voiceMsg: 'Голосовое сообщение', holdToRecord: 'Удерживайте для записи',
-    noMessages: 'Нет сообщений. Напишите первое!', back: 'Назад',
+    voiceMsg: 'Голосовое сообщение', noMessages: 'Нет сообщений. Напишите первое!',
+    chats: 'Чаты', games: 'Игры', peerId: 'Ваш Peer ID', connectToPeer: 'Подключиться',
+    peerIdHint: 'Скопируйте этот ID и отправьте другу',
   },
   en: {
     settings: 'Settings', server: 'SERVER', currentIp: 'Current IP', saveIp: 'Save IP',
@@ -54,25 +55,18 @@ const LANG = {
     participants: 'Participants', type: 'Type', invite: 'Invite', copyId: 'Copy ID',
     copied: 'Copied', enterId: 'Enter ID', alreadyAdded: 'Already added',
     cannotAddSelf: 'Cannot add yourself', roomName: 'Room name', changeNick: 'Change nick',
-    newNick: 'New nick', callsign: 'Callsign', connected: 'Connected', you: 'YOU',
+    newNick: 'New nick', callsign: 'Peer ID', connected: 'Connected', you: 'YOU',
     peer: 'Peer', connectedShort: 'Connected', waiting: 'Waiting...', youShort: 'You',
     cancel: 'Cancel', save: 'Save', deleteQ: 'Delete?', deleteW: 'Delete',
     privateWip: 'Private chat', sent: 'Sent', nameTaken: 'Name taken',
     micErr: 'No microphone access', galErr: 'Need gallery access', callErr: 'Call error',
-    noContacts: 'No friends to invite', newChat: 'New chat',
-    newGroup: 'New group', search: 'Search by ID...', writeMsg: 'Message...', send: 'Send',
+    noContacts: 'No friends to invite', search: 'Search by ID...', writeMsg: 'Message...',
     personalChat: 'Personal chat', createGroup: 'Create group', groupName: 'Group name',
     friendId: 'Friend ID', deleteChat: 'Delete chat', deleteChatQ: 'Delete this chat?',
-    voiceMsg: 'Voice message', holdToRecord: 'Hold to record',
-    noMessages: 'No messages. Send the first one!', back: 'Back',
+    voiceMsg: 'Voice message', noMessages: 'No messages. Send the first one!',
+    chats: 'Chats', games: 'Games', peerId: 'Your Peer ID', connectToPeer: 'Connect',
+    peerIdHint: 'Copy this ID and send to friend',
   },
-};
-
-const generateCallsign = () => {
-  const a = Math.floor(Math.random() * 90) + 10;
-  const b = Math.floor(Math.random() * 90) + 10;
-  const c = Math.floor(Math.random() * 9) + 1;
-  return `10.${a}.${b}.${c}`;
 };
 
 const SmoothButton = ({ onPress, style, children, activeScale = 0.94 }) => {
@@ -104,7 +98,7 @@ const MiniCallPill = ({ duration, muted, onOpen, onToggleMute, onHide }) => {
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 3 || Math.abs(g.dy) > 3,
-      onPanResponderGrant: (_, g) => { start.current = { x: pos.current.x, y: pos.current.y }; moved.current = false; },
+      onPanResponderGrant: () => { start.current = { x: pos.current.x, y: pos.current.y }; moved.current = false; },
       onPanResponderMove: (_, g) => {
         const nx = clamp(start.current.x + g.dx, minX, maxX);
         const ny = clamp(start.current.y + g.dy, minY, maxY);
@@ -142,7 +136,7 @@ const mcStyles = StyleSheet.create({
 
 export default function App() {
   const [screen, setScreen] = useState('main');
-  const [tab, setTab] = useState('home');
+  const [tab, setTab] = useState('chats');
   const [name, setName] = useState('Yokzera');
   const [userCode, setUserCode] = useState('');
   const [avatar, setAvatar] = useState(null);
@@ -166,8 +160,6 @@ export default function App() {
   const [callDuration, setCallDuration] = useState(0);
   const [myMicOn, setMyMicOn] = useState(true);
   const [remoteStream, setRemoteStream] = useState(null);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordDuration, setRecordDuration] = useState(0);
   const [showNameModal, setShowNameModal] = useState(false);
   const [newNameInput, setNewNameInput] = useState('');
   const [connectionToast, setConnectionToast] = useState(null);
@@ -179,11 +171,13 @@ export default function App() {
   const [personalId, setPersonalId] = useState('');
   const [chatVoiceRecording, setChatVoiceRecording] = useState(false);
   const [chatVoiceDuration, setChatVoiceDuration] = useState(0);
-
   const [language, setLanguage] = useState('ru');
   const [connectionType, setConnectionType] = useState('p2p');
   const [testRecording, setTestRecording] = useState(false);
   const [testDuration, setTestDuration] = useState(0);
+  const [peerId, setPeerId] = useState('');
+  const [peerConnected, setPeerConnected] = useState(false);
+  const [connectPeerId, setConnectPeerId] = useState('');
 
   const t = LANG[language];
   const currentPing = 12;
@@ -205,6 +199,7 @@ export default function App() {
   const clickBusy = useRef(false);
   const lastClickAt = useRef(0);
   const chatFlatListRef = useRef(null);
+  const peerRef = useRef(null);
 
   const playClick = useCallback(() => {
     if (!clickReady.current) return;
@@ -214,6 +209,35 @@ export default function App() {
     clickBusy.current = true;
     try { clickPlayer.seekTo(0); clickPlayer.play(); } catch (e) {}
     setTimeout(() => { clickBusy.current = false; }, 70);
+  }, []);
+
+  // Инициализация PeerJS
+  useEffect(() => {
+    const peer = new Peer();
+    peerRef.current = peer;
+
+    peer.on('open', (id) => {
+      console.log('My Peer ID:', id);
+      setPeerId(id);
+      setPeerConnected(true);
+      AsyncStorage.setItem('@vy_peer_id', id);
+    });
+
+    peer.on('error', (err) => {
+      console.log('Peer error:', err);
+      setPeerConnected(false);
+    });
+
+    peer.on('connection', (conn) => {
+      console.log('Peer connected:', conn.peer);
+      conn.on('data', (data) => {
+        console.log('Received:', data);
+      });
+    });
+
+    return () => {
+      if (peer) peer.destroy();
+    };
   }, []);
 
   useEffect(() => {
@@ -258,6 +282,13 @@ export default function App() {
     else { clearInterval(callTimer.current); setCallDuration(0); }
     return () => clearInterval(callTimer.current);
   }, [isInCall]);
+
+  const generateCallsign = () => {
+    const a = Math.floor(Math.random() * 90) + 10;
+    const b = Math.floor(Math.random() * 90) + 10;
+    const c = Math.floor(Math.random() * 9) + 1;
+    return `10.${a}.${b}.${c}`;
+  };
 
   const formatTime = (s) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
 
@@ -314,6 +345,26 @@ export default function App() {
 
   const saveLanguage = async (lang) => { playClick(); setLanguage(lang); await AsyncStorage.setItem('@vy_language', lang); };
   const saveConnectionType = async (type) => { playClick(); setConnectionType(type); await AsyncStorage.setItem('@vy_connection_type', type); };
+
+  const connectToPeer = () => {
+    if (!connectPeerId.trim()) {
+      Alert.alert(t.enterId);
+      return;
+    }
+    if (connectPeerId.trim() === peerId) {
+      Alert.alert(t.cannotAddSelf);
+      return;
+    }
+    playClick();
+    const conn = peerRef.current.connect(connectPeerId.trim());
+    conn.on('open', () => {
+      showConnectionToast(`Connected to ${connectPeerId}`);
+      setConnectPeerId('');
+    });
+    conn.on('error', (err) => {
+      Alert.alert('Connection error', err.message);
+    });
+  };
 
   useEffect(() => {
     if ((screen === 'room' || screen === 'privateChat') && (roomCode || activeChat?.code)) {
@@ -384,26 +435,6 @@ export default function App() {
     return true;
   };
 
-  const handlePressIn = async () => {
-    Vibration.vibrate(10);
-    if (!(await requestPermission())) return;
-    clearInterval(recordTimer.current); setRecordDuration(0);
-    try { await audioRecorder.stop(); } catch (e) {}
-    await AudioModule.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-    await audioRecorder.prepareToRecordAsync(); audioRecorder.record();
-    setIsRecording(true);
-    recordTimer.current = setInterval(() => setRecordDuration(p => p + 1), 1000);
-  };
-
-  const handlePressOut = async () => {
-    if (!isRecording) return;
-    playClick(); clearInterval(recordTimer.current);
-    try { await audioRecorder.stop(); } catch (e) {}
-    const duration = recordDuration; setIsRecording(false); setRecordDuration(0);
-    if (duration < 1) return;
-  };
-
-  // Голосовое в чате
   const chatVoicePressIn = async () => {
     Vibration.vibrate(10);
     if (!(await requestPermission())) return;
@@ -500,8 +531,7 @@ export default function App() {
     Alert.alert(t.deleteChat, t.deleteChatQ, [
       { text: t.cancel, style: 'cancel' },
       {
-        text: t.deleteW,
-        style: 'destructive',
+        text: t.deleteW, style: 'destructive',
         onPress: async () => {
           playClick();
           const newMsgs = { ...privateMessages };
@@ -510,9 +540,7 @@ export default function App() {
           const updatedContacts = contacts.filter(c => c.code !== activeChat.code);
           setContacts(updatedContacts);
           await AsyncStorage.setItem('@vy_contacts', JSON.stringify(updatedContacts));
-          setActiveChat(null);
-          setScreen('main');
-          setTab('chat');
+          setActiveChat(null); setScreen('main'); setTab('chats');
         }
       }
     ]);
@@ -630,11 +658,9 @@ export default function App() {
     );
   }
 
-  // ЛИЧНЫЙ ЧАТ — полноценный
   if (screen === 'privateChat' && activeChat) {
     const chatId = activeChat.code;
     const chatMsgs = privateMessages[chatId] || [];
-
     return (
       <SafeAreaView style={styles.container}>
         {connectionToast && (
@@ -689,6 +715,13 @@ export default function App() {
           )}
         />
 
+        {chatVoiceRecording && (
+          <View style={styles.recordingIndicator}>
+            <Ionicons name="mic" size={16} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14, marginLeft: 6 }}>{formatTime(chatVoiceDuration)}</Text>
+          </View>
+        )}
+
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
           <View style={styles.chatInputBar}>
             <TextInput
@@ -700,29 +733,16 @@ export default function App() {
               multiline
               maxLength={500}
             />
-            {msg.trim() ? (
-              <SmoothButton style={styles.sendTextBtn} onPress={sendChatMessage}>
-                <Ionicons name="send" size={20} color="#fff" />
+            <SmoothButton style={styles.micBtn} onPressIn={chatVoicePressIn} onPressOut={chatVoicePressOut}>
+              <Ionicons name="mic" size={22} color="#fff" />
+            </SmoothButton>
+            {msg.trim() && (
+              <SmoothButton style={styles.sendBtn} onPress={sendChatMessage}>
+                <Ionicons name="send" size={22} color="#fff" />
               </SmoothButton>
-            ) : (
-              <TouchableOpacity
-                onPressIn={chatVoicePressIn}
-                onPressOut={chatVoicePressOut}
-                activeOpacity={0.7}
-                style={[styles.sendVoiceBtn, chatVoiceRecording && { backgroundColor: COLORS.red }]}
-              >
-                <Ionicons name={chatVoiceRecording ? "mic" : "mic-outline"} size={22} color="#fff" />
-              </TouchableOpacity>
             )}
           </View>
         </KeyboardAvoidingView>
-
-        {chatVoiceRecording && (
-          <View style={styles.recordingIndicator}>
-            <View style={styles.recordingDot} />
-            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{t.recording} {formatTime(chatVoiceDuration)}</Text>
-          </View>
-        )}
       </SafeAreaView>
     );
   }
@@ -878,7 +898,7 @@ export default function App() {
                 {avatar ? <Image source={{ uri: avatar }} style={styles.friendAvatar} /> : <View style={[styles.friendAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={26} color={COLORS.muted} /></View>}
                 <Text style={styles.friendName} numberOfLines={1}>{name}</Text>
               </View>
-              <SmoothButton style={styles.addFriendBtn} onPress={() => { playClick(); setTab('chat'); }}>
+              <SmoothButton style={styles.addFriendBtn} onPress={() => { playClick(); setTab('chats'); }}>
                 <Ionicons name="add" size={22} color={COLORS.primary} />
                 <Text style={{ color: COLORS.primary, fontWeight: '600', fontSize: 12, marginTop: 2 }}>Add</Text>
               </SmoothButton>
@@ -908,16 +928,13 @@ export default function App() {
           </ScrollView>
         )}
 
-        {tab === 'chat' && (
+        {tab === 'chats' && (
           <View style={{ flex: 1 }}>
             <View style={styles.searchRow}>
               <View style={styles.searchBox}>
                 <Ionicons name="search" size={18} color={COLORS.muted} />
                 <TextInput style={styles.searchInput} placeholder={t.search} placeholderTextColor={COLORS.muted} value={searchId} onChangeText={setSearchId} autoCapitalize="characters" />
               </View>
-              <SmoothButton style={styles.addBtn} onPress={() => { playClick(); setShowChatMenu(true); }}>
-                <Ionicons name="pencil" size={18} color="#fff" />
-              </SmoothButton>
             </View>
             <ScrollView contentContainerStyle={{ paddingBottom: 110 }}>
               {contacts.length === 0 && <Text style={styles.empty}>{t.addFriend}</Text>}
@@ -934,6 +951,9 @@ export default function App() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+            <TouchableOpacity style={styles.fabBtn} onPress={() => { playClick(); setShowChatMenu(true); }} activeOpacity={0.8}>
+              <Ionicons name="add" size={28} color="#fff" />
+            </TouchableOpacity>
           </View>
         )}
 
@@ -953,10 +973,60 @@ export default function App() {
               <Text style={styles.profileId}>ID: {userCode}</Text>
               <Ionicons name="copy-outline" size={14} color={COLORS.muted} />
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => copyToClipboard(myLocalIp)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
-              <Text style={[styles.profileId, { color: COLORS.green }]}>{t.callsign}: {myLocalIp}</Text>
-              <Ionicons name="copy-outline" size={14} color={COLORS.green} />
-            </TouchableOpacity>
+
+            {/* Peer ID блок */}
+            <View style={{
+              width: '100%',
+              marginTop: 16,
+              padding: 14,
+              backgroundColor: peerConnected ? '#0d2818' : '#2a1a1a',
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: peerConnected ? COLORS.green : COLORS.red,
+            }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <Ionicons
+                  name={peerConnected ? 'checkmark-circle' : 'close-circle'}
+                  size={18}
+                  color={peerConnected ? COLORS.green : COLORS.red}
+                />
+                <Text style={{
+                  color: peerConnected ? COLORS.green : COLORS.red,
+                  fontWeight: '700',
+                  fontSize: 13,
+                }}>
+                  PeerJS: {peerConnected ? (language === 'ru' ? 'Подключён' : 'Connected') : (language === 'ru' ? 'Не подключён' : 'Not connected')}
+                </Text>
+              </View>
+              {peerConnected && (
+                <TouchableOpacity onPress={() => copyToClipboard(peerId)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ color: COLORS.text, fontSize: 12, fontFamily: 'monospace' }}>{peerId}</Text>
+                  <Ionicons name="copy-outline" size={14} color={COLORS.muted} />
+                </TouchableOpacity>
+              )}
+              <Text style={{ color: COLORS.muted, fontSize: 11, marginTop: 6 }}>
+                {t.peerIdHint}
+              </Text>
+            </View>
+
+            {/* Подключение к другу */}
+            <View style={{ width: '100%', marginTop: 16 }}>
+              <Text style={styles.sectionLabel}>{t.connectToPeer}</Text>
+              <View style={styles.inputRow}>
+                <Ionicons name="link" size={18} color={COLORS.muted} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Peer ID друга..."
+                  placeholderTextColor={COLORS.muted}
+                  value={connectPeerId}
+                  onChangeText={setConnectPeerId}
+                />
+              </View>
+              <SmoothButton style={styles.primaryBtn} onPress={connectToPeer}>
+                <Text style={styles.primaryBtnText}>{t.connectToPeer}</Text>
+              </SmoothButton>
+            </View>
+
             <View style={{ width: '100%', marginTop: 28 }}>
               <Text style={styles.sectionLabel}>{t.settingsLabel}</Text>
               <View style={styles.card}>
@@ -975,7 +1045,7 @@ export default function App() {
       )}
 
       {roomMinimized && roomCode && screen === 'main' && (
-        <TouchableOpacity style={styles.roomPill} onPress={() => { playClick(); setRoomMinimized(false); setScreen('room'); }}>
+        <TouchableOpacity style={styles.roomPill} onPress={() => { setRoomMinimized(false); setScreen('room'); }}>
           <Ionicons name="game-controller" size={16} color={COLORS.primary} />
           <Text style={styles.roomPillText} numberOfLines={1}>{roomName || 'Room'}</Text>
           <Ionicons name="chevron-up" size={16} color={COLORS.muted} />
@@ -983,13 +1053,13 @@ export default function App() {
       )}
 
       <View style={styles.tabBar}>
-        <TouchableOpacity style={styles.tabItem} onPress={() => { playClick(); setTab('home'); }} activeOpacity={0.7}>
-          <Ionicons name={tab === 'home' ? 'home' : 'home-outline'} size={22} color={tab === 'home' ? COLORS.primary : COLORS.muted} />
-          <Text style={[styles.tabLabel, tab === 'home' && { color: COLORS.primary }]}>{t.home}</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={() => { playClick(); setTab('chats'); }} activeOpacity={0.7}>
+          <Ionicons name={tab === 'chats' ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={tab === 'chats' ? COLORS.primary : COLORS.muted} />
+          <Text style={[styles.tabLabel, tab === 'chats' && { color: COLORS.primary }]}>{t.chats}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => { playClick(); setTab('chat'); }} activeOpacity={0.7}>
-          <Ionicons name={tab === 'chat' ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={tab === 'chat' ? COLORS.primary : COLORS.muted} />
-          <Text style={[styles.tabLabel, tab === 'chat' && { color: COLORS.primary }]}>{t.chat}</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={() => { playClick(); setTab('home'); }} activeOpacity={0.7}>
+          <Ionicons name={tab === 'home' ? 'game-controller' : 'game-controller-outline'} size={22} color={tab === 'home' ? COLORS.primary : COLORS.muted} />
+          <Text style={[styles.tabLabel, tab === 'home' && { color: COLORS.primary }]}>{t.games}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.tabItem} onPress={() => { playClick(); setTab('profile'); }} activeOpacity={0.7}>
           <Ionicons name={tab === 'profile' ? 'person' : 'person-outline'} size={22} color={tab === 'profile' ? COLORS.primary : COLORS.muted} />
@@ -1061,7 +1131,7 @@ export default function App() {
             <TextInput style={styles.modalInput} placeholder={t.groupName} placeholderTextColor={COLORS.muted} value={groupName} onChangeText={setGroupName} autoFocus />
             <View style={styles.modalButtons}>
               <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.card2 }]} onPress={() => setShowGroupModal(false)}><Text style={styles.modalBtnText}>{t.cancel}</Text></TouchableOpacity>
-              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.primary }]} onPress={() => { Alert.alert(t.newGroup, t.privateWip); setShowGroupModal(false); }}><Text style={styles.modalBtnText}>{t.create}</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: COLORS.primary }]} onPress={() => { Alert.alert(t.createGroup, t.privateWip); setShowGroupModal(false); }}><Text style={styles.modalBtnText}>{t.create}</Text></TouchableOpacity>
             </View>
           </View>
         </View>
@@ -1094,7 +1164,6 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 8 },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card, borderRadius: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: COLORS.border, gap: 8 },
   searchInput: { flex: 1, color: COLORS.text, paddingVertical: 11, fontSize: 15 },
-  addBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
   chatItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 11, gap: 12 },
   chatAvatar: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
   onlineDot: { position: 'absolute', bottom: 0, right: 0, width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.green, borderWidth: 2, borderColor: COLORS.bg },
@@ -1151,15 +1220,15 @@ const styles = StyleSheet.create({
   connectionToast: { position: 'absolute', top: 60, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 12, elevation: 10, zIndex: 100 },
   chatMenuBtn: { flexDirection: 'row', alignItems: 'center', padding: 16, backgroundColor: COLORS.card2, borderRadius: 14, marginBottom: 10, gap: 10 },
   chatMenuText: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
-  chatInputBar: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 10, backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, gap: 8 },
-  chatTextInput: { flex: 1, backgroundColor: COLORS.bg, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, color: COLORS.text, fontSize: 15, maxHeight: 100, borderWidth: 1, borderColor: COLORS.border },
-  sendTextBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
-  sendVoiceBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.green, justifyContent: 'center', alignItems: 'center' },
+  chatInputBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, gap: 10 },
+  chatTextInput: { flex: 1, backgroundColor: COLORS.bg, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 12, color: COLORS.text, fontSize: 15, maxHeight: 100, borderWidth: 1, borderColor: COLORS.border },
+  micBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.red, justifyContent: 'center', alignItems: 'center' },
+  sendBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
   msgBubble: { maxWidth: '75%', padding: 12, borderRadius: 16, marginBottom: 8 },
   msgMe: { backgroundColor: COLORS.bubbleMe, alignSelf: 'flex-end', borderBottomRightRadius: 4 },
   msgOther: { backgroundColor: COLORS.bubbleOther, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
   msgText: { color: COLORS.text, fontSize: 15 },
   msgTime: { color: COLORS.muted, fontSize: 10, alignSelf: 'flex-end', marginTop: 4 },
-  recordingIndicator: { position: 'absolute', bottom: 80, left: 16, right: 16, backgroundColor: COLORS.red, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 10, borderRadius: 12, gap: 8, zIndex: 70 },
-  recordingDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
+  recordingIndicator: { position: 'absolute', bottom: 90, right: 20, backgroundColor: COLORS.red, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 24, zIndex: 70 },
+  fabBtn: { position: 'absolute', right: 20, bottom: 100, width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center', elevation: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6, zIndex: 30 },
 });
