@@ -1,0 +1,36 @@
+{
+  "name": "voice-yok-desktop",
+  "version": "1.0.0",
+  "description": "VoiceYok Desktop for Windows",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.9.1"
+  },
+  "build": {
+    "appId": "com.voiceyok.desktop",
+    "productName": "VoiceYok",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "cd": "^0.3.3",
+    "desktop": "^0.1.0"
+  }
+}
