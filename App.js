@@ -201,7 +201,7 @@ export default function App() {
   const [roomParticipants, setRoomParticipants] = useState([]);
   const [roomChatMessages, setRoomChatMessages] = useState([]);
   const [roomChatInput, setRoomChatInput] = useState('');
-  const [speakingParticipants] = useState([]);
+  const [speakingParticipants, setSpeakingParticipants] = useState([]);
 
   const t = LANG[language];
 
