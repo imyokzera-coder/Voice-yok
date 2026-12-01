@@ -56,7 +56,8 @@
           "android": {
             "enableMinifyInReleaseBuilds": false,
             "enableProguardInReleaseBuilds": false,
-            "usesCleartextTraffic": true
+            "usesCleartextTraffic": true,
+            "minSdkVersion": 24
           }
         }
       ],
