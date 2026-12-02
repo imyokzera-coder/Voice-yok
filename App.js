@@ -478,7 +478,14 @@ export default function App() {
     }
   };
 
-  const leaveRoom = async () => { playClick(); await cleanupRoom(); setScreen('main'); };
+  const leaveRoom = async () => {
+  playClick();
+  await cleanupRoom();
+  const updatedLobbies = lobbies.filter(l => l.id !== roomCode);
+  setLobbies(updatedLobbies);
+  await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updatedLobbies));
+  setScreen('main');
+};
 
   const sendRoomChatMessage = async () => {
     if (!roomChatInput.trim() || !roomCode) return;
