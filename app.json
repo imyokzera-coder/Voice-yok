@@ -56,7 +56,7 @@
     "plugins": [
       "@react-native-firebase/app",
       [
-        "expo-av",
+        "expo-audio",
         {
           "microphonePermission": "Разрешить доступ к микрофону"
         }
@@ -77,7 +77,9 @@
         {
           "photosPermission": "Доступ к галерее для выбора аватарки."
         }
-      ]
+      ],
+      "expo-asset",
+      "expo-font"
     ],
     "extra": {
       "eas": {
