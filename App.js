@@ -172,7 +172,8 @@ const mcStyles = StyleSheet.create({
 export default function App() {
   const [screen, setScreen] = useState('main');
   const [tab, setTab] = useState('home');
-  const [name, setName] = useState('Yokzera');
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [name, setName] = useState('');
   const [userCode, setUserCode] = useState('');
   const [avatar, setAvatar] = useState(null);
   const [myLocalIp, setMyLocalIp] = useState('');
@@ -264,7 +265,7 @@ export default function App() {
         let code = await AsyncStorage.getItem('@vy_code');
         if (!code) { code = generateUserId(); await AsyncStorage.setItem('@vy_code', code); }
         setUserCode(code);
-        const sn = await AsyncStorage.getItem('@vy_name'); if (sn) setName(sn);
+        const sn = await AsyncStorage.getItem('@vy_name'); if (sn) setName(sn); else setShowOnboarding(true);
         const sa = await AsyncStorage.getItem('@vy_avatar'); if (sa) setAvatar(sa);
         const sc2 = await AsyncStorage.getItem('@vy_contacts'); if (sc2) setContacts(JSON.parse(sc2));
         const sl = await AsyncStorage.getItem('@vy_lobbies'); if (sl) setLobbies(JSON.parse(sl));
@@ -519,6 +520,42 @@ export default function App() {
     setMsg('');
     setTimeout(() => { if (chatFlatListRef.current) chatFlatListRef.current.scrollToEnd({ animated: true }); }, 100);
   };
+
+  // ===== ONBOARDING =====
+  if (showOnboarding) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 }}>
+          <MaterialCommunityIcons name="skull" size={72} color={COLORS.green} />
+          <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '800', marginTop: 14 }}>voice yok</Text>
+          <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 8, textAlign: 'center' }}>Придумай ник — его увидят в комнатах</Text>
+          <TextInput
+            style={[styles.modalInput, { width: '100%', marginTop: 26 }]}
+            placeholder="Твой ник"
+            placeholderTextColor={COLORS.muted}
+            value={newNameInput}
+            onChangeText={setNewNameInput}
+            autoFocus
+            maxLength={20}
+          />
+          <SmoothButton
+            style={[styles.primaryBtn, { width: '100%', marginTop: 14 }]}
+            onPress={async () => {
+              const tr = newNameInput.trim();
+              if (!tr) return Alert.alert('Введите ник');
+              playClick();
+              setName(tr);
+              await AsyncStorage.setItem('@vy_name', tr);
+              setShowOnboarding(false);
+              setNewNameInput('');
+            }}
+          >
+            <Text style={styles.primaryBtnText}>Продолжить</Text>
+          </SmoothButton>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   // ===== SETTINGS =====
   if (screen === 'settings') {
