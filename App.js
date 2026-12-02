@@ -5,7 +5,7 @@ import {
   Image, Modal, Dimensions, Pressable, StatusBar, FlatList, PanResponder
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useAudioRecorder, AudioModule, RecordingPresets, useAudioPlayer } from 'expo-audio';
+import { useAudioPlayer, useAudioRecorder, Audio } from 'expo-av';
 import { RTCPeerConnection, mediaDevices, RTCIceCandidate, RTCSessionDescription } from 'react-native-webrtc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -219,10 +219,10 @@ export default function App() {
   const clickBusy = useRef(false);
   const lastClickAt = useRef(0);
 
-  const chatVoiceRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const chatVoiceRecorder = useAudioRecorder(Audio.RecordingOptionsPresets.HIGH_QUALITY);
   const chatVoiceTimer = useRef(null);
   const player = useAudioPlayer();
-  const testRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const testRecorder = useAudioRecorder(Audio.RecordingOptionsPresets.HIGH_QUALITY);
   const testPlayer = useAudioPlayer();
   const testTimer = useRef(null);
   const callTimer = useRef(null);
@@ -466,10 +466,10 @@ export default function App() {
       setTestDuration(0);
       if (dur > 0 && testRecorder.uri) { try { await testPlayer.replace({ uri: testRecorder.uri }); await testPlayer.play(); } catch (e) {} }
     } else {
-      const status = await AudioModule.requestRecordingPermissionsAsync();
+      const status = await Audio.requestPermissionsAsync();
       if (!status.granted) { Alert.alert(t.micErr); return; }
       try { await testRecorder.stop(); } catch (e) {}
-      await AudioModule.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+      await Audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
       await testRecorder.prepareToRecordAsync();
       testRecorder.record();
       setTestRecording(true); setTestDuration(0);
@@ -495,7 +495,7 @@ export default function App() {
   const saveConnectionType = async (type) => { playClick(); setConnectionType(type); await AsyncStorage.setItem('@vy_connection_type', type); };
 
   const requestPermission = async () => {
-    const status = await AudioModule.requestRecordingPermissionsAsync();
+    const status = await Audio.requestPermissionsAsync();
     if (!status.granted) { Alert.alert(t.micErr); return false; }
     return true;
   };
@@ -504,7 +504,7 @@ export default function App() {
     Vibration.vibrate(10);
     if (!(await requestPermission())) return;
     try { await chatVoiceRecorder.stop(); } catch (e) {}
-    await AudioModule.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+    await Audio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
     await chatVoiceRecorder.prepareToRecordAsync();
     chatVoiceRecorder.record();
     setChatVoiceRecording(true); setChatVoiceDuration(0);

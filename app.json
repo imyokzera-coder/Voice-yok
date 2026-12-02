@@ -56,7 +56,7 @@
     "plugins": [
       "@react-native-firebase/app",
       [
-        "expo-audio",
+        "expo-av",
         {
           "microphonePermission": "Разрешить доступ к микрофону"
         }
