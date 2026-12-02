@@ -449,7 +449,7 @@ export default function App() {
       setRoomCode(roomId); setRoomName(title); setIsHost(true); setIsInRoom(true); setIsInCall(true);
       setShowCreateModal(false); setNewRoomName(''); setScreen('room');
       await startRoomListeners(roomId);
-      showConnectionToast(`${t.roomCreated}: ${roomId}`);
+      showConnectionToast(`${t.roomCreated}: ${roomId} • ${myLocalIp}`);
     } catch (e) {
       if (e.message === 'ROOM_EXISTS') Alert.alert(t.nameTaken);
       else Alert.alert('Ошибка', e.message || 'Не удалось создать комнату');
@@ -469,7 +469,7 @@ export default function App() {
       setRoomCode(code); setRoomName(info.roomName || code); setIsHost(false); setIsInRoom(true); setIsInCall(true);
       setShowJoinModal(false); setJoinRoomCode(''); setScreen('room');
       await startRoomListeners(code);
-      showConnectionToast(`${t.joinedRoom}: ${code}`);
+      showConnectionToast(`${t.joinedRoom}: ${code} • ${myLocalIp}`);
     } catch (e) {
       if (e.message === 'ROOM_NOT_FOUND') Alert.alert('Комната не найдена');
       else if (e.message === 'ROOM_FULL') Alert.alert(t.roomFull);
@@ -776,74 +776,123 @@ export default function App() {
           </View>
         )}
         <View style={styles.roomHeader}>
-          <View style={{ flex: 1, marginRight: 10 }}>
+          <View style={{ flex: 1 }}>
             <Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text>
             <TouchableOpacity onPress={() => copyToClipboard(roomCode)}>
               <Text style={{ color: COLORS.muted, fontSize: 12 }}>ID: {roomCode} ⧉</Text>
             </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <SmoothButton style={styles.micToggleBtn} onPress={toggleRoomMic}>
-              <Ionicons name={myMicOn ? 'mic' : 'mic-off'} size={20} color={myMicOn ? COLORS.green : COLORS.red} />
-            </SmoothButton>
-            <SmoothButton style={styles.exitBtn} onPress={leaveRoom}><Text style={{ color: '#fff', fontWeight: '600' }}>{t.leaveRoom}</Text></SmoothButton>
-          </View>
+          <SmoothButton style={styles.minBtn} onPress={() => { setRoomMinimized(true); setScreen('main'); }}>
+            <Ionicons name="chevron-down" size={22} color={COLORS.text} />
+          </SmoothButton>
+          <SmoothButton style={styles.exitBtn} onPress={leaveRoom}>
+            <Text style={{ color: '#fff', fontWeight: '600' }}>{t.leaveRoom}</Text>
+          </SmoothButton>
         </View>
-
-        <View style={{ flex: 1 }}>
-          <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
+          <View style={[styles.bigCard, { marginBottom: 16, backgroundColor: COLORS.green }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="checkmark-circle" size={20} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>{roomName} • {myLocalIp}</Text>
+            </View>
+          </View>
+          <View style={[styles.bigCard, { marginBottom: 16 }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={styles.sectionTitle}>{t.participants} ({roomParticipants.length}/15)</Text>
-              <TouchableOpacity onPress={() => copyToClipboard(roomCode)} style={styles.copyIdBtn}>
-                <Ionicons name="copy-outline" size={14} color={COLORS.primary} />
-                <Text style={{ color: COLORS.primary, fontSize: 11, fontWeight: '600' }}>{t.copyId}</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' }}>{t.participants}</Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14 }}>{roomParticipants.length} / 15</Text>
+              </View>
+              <Text style={{ color: COLORS.green, fontSize: 13, fontWeight: '700' }}>P2P Local</Text>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {roomParticipants.map((p, idx) => {
-                const isSpeaking = speakingParticipants.includes(p.peerId);
-                const isMe = p.peerId === userCode;
-                return (
-                  <View key={p.peerId + idx} style={[styles.participantChip, isSpeaking && { borderColor: COLORS.speaking, borderWidth: 2 }]}>
-                    <View style={[styles.participantAvatar, isSpeaking && { backgroundColor: COLORS.speaking }]}>
-                      <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>{(p.name || '?')[0].toUpperCase()}</Text>
-                      {isSpeaking && <View style={styles.speakingIndicator} />}
-                    </View>
-                    <Text style={styles.participantName} numberOfLines={1}>{isMe ? `${p.name} (${t.you})` : p.name}</Text>
-                    {p.isHost && <Text style={styles.hostBadge}>{t.host}</Text>}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.green + '22', flex: 1 }]} onPress={() => { playClick(); setIsInCall(true); setCallMinimized(false); setCallPillHidden(false); setScreen('call'); }}>
+                <Ionicons name="call" size={16} color={COLORS.green} />
+                <Text style={{ color: COLORS.green, fontWeight: '600', fontSize: 13 }}>{t.call}</Text>
+              </SmoothButton>
+              <SmoothButton style={[styles.actionBtn, { flex: 1 }]} onPress={() => copyToClipboard(roomCode)}>
+                <Ionicons name="copy-outline" size={16} color={COLORS.muted} />
+                <Text style={{ color: COLORS.muted, fontWeight: '600', fontSize: 13 }}>{t.copyId}</Text>
+              </SmoothButton>
+              <SmoothButton style={[styles.actionBtn, { backgroundColor: COLORS.primary + '22', flex: 1 }]} onPress={() => { playClick(); setShowInviteModal(true); }}>
+                <Ionicons name="person-add" size={16} color={COLORS.primary} />
+                <Text style={{ color: COLORS.primary, fontWeight: '600', fontSize: 13 }}>{t.invite}</Text>
+              </SmoothButton>
+            </View>
+          </View>
+          <Text style={[styles.sectionTitle, { marginBottom: 12 }]}>{t.participants}</Text>
+          {roomParticipants.map((p, idx) => {
+            const isMe = p.peerId === userCode;
+            return (
+              <View key={p.peerId + idx} style={styles.connectCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={styles.connectAvatar}>
+                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{(p.name || '?')[0].toUpperCase()}</Text>
+                    <View style={styles.connectOnlineDot} />
                   </View>
-                );
-              })}
-            </ScrollView>
-          </View>
-
-          <View style={{ flex: 1 }}>
-            <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-              <Text style={styles.sectionTitle}>{t.chatRoom}</Text>
-            </View>
-            <FlatList
-              ref={roomChatFlatListRef}
-              data={roomChatMessages}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
-              ListEmptyComponent={<View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 40 }}><Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.noMessages}</Text></View>}
-              renderItem={({ item }) => (
-                <View style={[styles.roomMsgBubble, item.isMe ? styles.msgMe : styles.msgOther]}>
-                  {!item.isMe && (<Text style={{ color: COLORS.primary, fontSize: 11, fontWeight: '700', marginBottom: 2 }}>{item.name}</Text>)}
-                  <Text style={styles.msgText}>{item.text}</Text>
-                  <Text style={styles.msgTime}>{item.time}</Text>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.connectName}>{p.name}</Text>
+                      <MaterialCommunityIcons name="skull" size={16} color={COLORS.green} />
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                      <MaterialCommunityIcons name="skull" size={12} color={COLORS.green} />
+                      <Text style={{ color: COLORS.green, fontSize: 13 }}>{t.connected}</Text>
+                    </View>
+                  </View>
                 </View>
-              )}
-            />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border }}>
+                  <TouchableOpacity onPress={() => copyToClipboard(myLocalIp)} style={styles.connectIpBadge}>
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{myLocalIp}</Text>
+                    <Ionicons name="copy-outline" size={12} color="#fff" style={{ marginLeft: 6 }} />
+                  </TouchableOpacity>
+                  {isMe && <View style={styles.connectYouBadge}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{t.you}</Text></View>}
+                </View>
+              </View>
+            );
+          })}
+          <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.invite}</Text>
+          {contacts.length === 0 ? (
+            <Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.noContacts}</Text>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {contacts.map(c => (
+                <SmoothButton key={c.code} style={styles.inviteChip} onPress={() => inviteFriend(c)}>
+                  <View style={styles.inviteAvatar}><Text style={{ color: '#fff', fontWeight: '700' }}>{(c.name || '?')[0]}</Text></View>
+                  <Text style={styles.inviteName} numberOfLines={1}>{c.name}</Text>
+                </SmoothButton>
+              ))}
+            </ScrollView>
+          )}
+        </ScrollView>
+        {isInCall && callMinimized && !callPillHidden && (
+          <MiniCallPill duration={formatTime(callDuration)} muted={!myMicOn} onOpen={() => { setCallMinimized(false); setScreen('call'); }} onToggleMute={toggleRoomMic} onHide={() => setCallPillHidden(true)} />
+        )}
+        <Modal visible={showInviteModal} transparent animationType="slide">
+          <View style={styles.modalBg}>
+            <View style={[styles.modalCard, { maxHeight: '70%' }]}>
+              <Text style={styles.modalTitle}>{t.invite}</Text>
+              <ScrollView>
+                {contacts.length === 0 && <Text style={{ color: COLORS.muted, textAlign: 'center', marginVertical: 20 }}>{t.noContacts}</Text>}
+                {contacts.map((c) => (
+                  <View key={c.code} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.card2, justifyContent: 'center', alignItems: 'center' }}>
+                        <Text style={{ color: '#fff', fontWeight: '700' }}>{(c.name || '?')[0]}</Text>
+                      </View>
+                      <Text style={{ color: COLORS.text, fontSize: 15 }}>{c.name}</Text>
+                    </View>
+                    <SmoothButton style={{ backgroundColor: COLORS.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 }} onPress={() => inviteFriend(c)}>
+                      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>{t.invite}</Text>
+                    </SmoothButton>
+                  </View>
+                ))}
+              </ScrollView>
+              <SmoothButton style={[styles.primaryBtn, { marginTop: 16, backgroundColor: COLORS.red }]} onPress={() => setShowInviteModal(false)}>
+                <Text style={styles.primaryBtnText}>{t.cancel}</Text>
+              </SmoothButton>
+            </View>
           </View>
-        </View>
-
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
-          <View style={styles.chatInputBar}>
-            <TextInput style={styles.chatTextInput} placeholder={t.typeMsg} placeholderTextColor={COLORS.muted} value={roomChatInput} onChangeText={setRoomChatInput} multiline maxLength={500} />
-            <SmoothButton style={styles.sendBtn} onPress={sendRoomChatMessage}><Ionicons name="send" size={22} color="#fff" /></SmoothButton>
-          </View>
-        </KeyboardAvoidingView>
+        </Modal>
       </SafeAreaView>
     );
   }
@@ -872,7 +921,7 @@ export default function App() {
             <Text style={styles.sectionTitle}>{t.friends}</Text>
             <View style={styles.friendsRow}>
               <View style={styles.friendCard}>
-                {avatar ? (<Image source={{ uri: avatar }} style={styles.friendAvatar} />) : (<View style={[styles.friendAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={26} color={COLORS.muted} /></View>)}
+                {avatar ? <Image source={{ uri: avatar }} style={styles.friendAvatar} /> : <View style={[styles.friendAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={26} color={COLORS.muted} /></View>}
                 <Text style={styles.friendName} numberOfLines={1}>{name}</Text>
               </View>
               <SmoothButton style={styles.addFriendBtn} onPress={() => { playClick(); setTab('chat'); }}>
@@ -880,24 +929,15 @@ export default function App() {
                 <Text style={{ color: COLORS.primary, fontWeight: '600', fontSize: 12, marginTop: 2 }}>Add</Text>
               </SmoothButton>
             </View>
-
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>{t.rooms}</Text>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <SmoothButton style={[styles.createBtn, { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { playClick(); setShowJoinModal(true); }}>
-                  <Ionicons name="log-in-outline" size={16} color={COLORS.text} />
-                  <Text style={{ color: COLORS.text, fontWeight: '600', marginLeft: 4 }}>{t.joinRoom}</Text>
-                </SmoothButton>
-                <SmoothButton style={styles.createBtn} onPress={openCreateModal}>
-                  <Ionicons name="add" size={16} color="#fff" />
-                  <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>{t.create}</Text>
-                </SmoothButton>
-              </View>
+              <SmoothButton style={styles.createBtn} onPress={openCreateModal}>
+                <Ionicons name="add" size={16} color="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>{t.create}</Text>
+              </SmoothButton>
             </View>
-
             {lobbies.length === 0 && <Text style={styles.empty}>{t.noRooms}</Text>}
-
-            {lobbies.map((l) => (
+            {lobbies.map(l => (
               <View key={l.id} style={styles.lobbyRow}>
                 <TouchableOpacity style={styles.lobbyCard} onPress={() => { setJoinRoomCode(l.id); setShowJoinModal(true); }} activeOpacity={0.8}>
                   <View style={styles.lobbyIcon}><Ionicons name="game-controller" size={22} color={COLORS.primary} /></View>
