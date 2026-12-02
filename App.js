@@ -449,7 +449,7 @@ export default function App() {
       setRoomCode(roomId); setRoomName(title); setIsHost(true); setIsInRoom(true); setIsInCall(true);
       setShowCreateModal(false); setNewRoomName(''); setScreen('room');
       await startRoomListeners(roomId);
-      showConnectionToast(`${t.roomCreated}: ${roomId} • ${myLocalIp}`);
+      // toast убран при создании комнаты
     } catch (e) {
       if (e.message === 'ROOM_EXISTS') Alert.alert(t.nameTaken);
       else Alert.alert('Ошибка', e.message || 'Не удалось создать комнату');
@@ -469,7 +469,7 @@ export default function App() {
       setRoomCode(code); setRoomName(info.roomName || code); setIsHost(false); setIsInRoom(true); setIsInCall(true);
       setShowJoinModal(false); setJoinRoomCode(''); setScreen('room');
       await startRoomListeners(code);
-      showConnectionToast(`${t.joinedRoom}: ${code} • ${myLocalIp}`);
+      // toast убран при входе в комнату
     } catch (e) {
       if (e.message === 'ROOM_NOT_FOUND') Alert.alert('Комната не найдена');
       else if (e.message === 'ROOM_FULL') Alert.alert(t.roomFull);
@@ -479,13 +479,13 @@ export default function App() {
   };
 
   const leaveRoom = async () => {
-  playClick();
-  await cleanupRoom();
-  const updatedLobbies = lobbies.filter(l => l.id !== roomCode);
-  setLobbies(updatedLobbies);
-  await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updatedLobbies));
-  setScreen('main');
-};
+    playClick();
+    await cleanupRoom();
+    const updatedLobbies = lobbies.filter(l => l.id !== roomCode);
+    setLobbies(updatedLobbies);
+    await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updatedLobbies));
+    setScreen('main');
+  };
 
   const sendRoomChatMessage = async () => {
     if (!roomChatInput.trim() || !roomCode) return;
@@ -931,10 +931,16 @@ export default function App() {
             </View>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>{t.rooms}</Text>
-              <SmoothButton style={styles.createBtn} onPress={openCreateModal}>
-                <Ionicons name="add" size={16} color="#fff" />
-                <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>{t.create}</Text>
-              </SmoothButton>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <SmoothButton style={[styles.createBtn, { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { playClick(); setShowJoinModal(true); }}>
+                  <Ionicons name="log-in-outline" size={16} color={COLORS.text} />
+                  <Text style={{ color: COLORS.text, fontWeight: '600', marginLeft: 4 }}>{t.joinRoom}</Text>
+                </SmoothButton>
+                <SmoothButton style={styles.createBtn} onPress={openCreateModal}>
+                  <Ionicons name="add" size={16} color="#fff" />
+                  <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>{t.create}</Text>
+                </SmoothButton>
+              </View>
             </View>
             {lobbies.length === 0 && <Text style={styles.empty}>{t.noRooms}</Text>}
             {lobbies.map(l => (
@@ -1079,13 +1085,18 @@ export default function App() {
       <Modal visible={showChatMenu} transparent animationType="fade">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
-            <SmoothButton style={styles.chatMenuBtn} onPress={() => { setShowChatMenu(false); setShowPersonalModal(true); }}>
-              <Ionicons name="person" size={20} color={COLORS.text} />
-              <Text style={styles.chatMenuText}>{t.addFriend}</Text>
-            </SmoothButton>
-            <SmoothButton style={[styles.modalBtn, { backgroundColor: COLORS.card2, marginTop: 16 }]} onPress={() => setShowChatMenu(false)}>
-              <Text style={styles.modalBtnText}>{t.cancel}</Text>
-            </SmoothButton>
+            <TouchableOpacity style={[styles.chatMenuBtn, { backgroundColor: '#2a2a3a', borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { setShowChatMenu(false); setShowPersonalModal(true); }}>
+              <Ionicons name="person" size={20} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600', marginLeft: 10 }}>{t.addFriend}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.chatMenuBtn, { backgroundColor: '#2a2a3a', borderWidth: 1, borderColor: COLORS.border, marginTop: 10 }]} onPress={() => { setShowChatMenu(false); setShowGroupModal(true); }}>
+              <Ionicons name="people" size={20} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600', marginLeft: 10 }}>{t.createGroup}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.chatMenuBtn, { backgroundColor: COLORS.red, marginTop: 16 }]} onPress={() => setShowChatMenu(false)}>
+              <Ionicons name="close" size={20} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600', marginLeft: 10 }}>Закрыть</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
