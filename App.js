@@ -340,7 +340,7 @@ export default function App() {
     if (!title) return Alert.alert(t.enterId);
     playClick();
     const roomId = generateRoomId();
-    const user = { id: userCode, name };
+    const user = { id: userCode, name, callsign: myLocalIp };
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
@@ -363,7 +363,7 @@ export default function App() {
     const code = joinRoomCode.trim().toUpperCase();
     if (!code) return Alert.alert(t.enterId);
     playClick();
-    const user = { id: userCode, name };
+    const user = { id: userCode, name, callsign: myLocalIp };
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
@@ -371,6 +371,8 @@ export default function App() {
       setRoomCode(code); setRoomName(info.roomName || code); setIsHost(false); setIsInRoom(true);
       setShowJoinModal(false); setJoinRoomCode(''); setScreen('room');
       await startRoomListeners(code);
+      const nl = { id: code, title: info.roomName || code, ip: myLocalIp, players: 1, max: 15 };
+      setLobbies(prev => { const u = [nl, ...prev.filter(l => l.id !== code)]; AsyncStorage.setItem('@vy_lobbies', JSON.stringify(u)); return u; });
     } catch (e) {
       if (e.message === 'ROOM_NOT_FOUND') Alert.alert('Комната не найдена');
       else if (e.message === 'ROOM_FULL') Alert.alert(t.roomFull);
@@ -381,8 +383,9 @@ export default function App() {
 
   const leaveRoom = async () => {
     playClick();
+    const rid = roomCode;
     await cleanupRoom();
-    const updatedLobbies = lobbies.filter(l => l.id !== roomCode);
+    const updatedLobbies = lobbies.filter(l => l.id !== rid);
     setLobbies(updatedLobbies);
     await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updatedLobbies));
     setScreen('main');
@@ -554,7 +557,7 @@ export default function App() {
         </View>
         <View style={styles.callArea}>
           <View style={styles.callCard}><Text style={styles.callName}>{name}</Text><Text style={styles.callSub}>{myLocalIp}</Text><View style={{ marginTop: 16 }}><SmoothButton onPress={toggleRoomMic}><Ionicons name={myMicOn ? 'mic' : 'mic-off'} size={28} color={myMicOn ? COLORS.green : COLORS.red} /></SmoothButton></View></View>
-          <View style={[styles.callCard, { borderColor: COLORS.border }]}><Text style={styles.callName}>{t.peer}</Text><Text style={styles.callSub}>{t.waiting}</Text></View>
+          <View style={{ flex: 1, padding: 16, gap: 10 }}>{roomParticipants.filter(p => p.peerId !== userCode).map(p => (<View key={p.peerId} style={[styles.callCard, { width: '100%', aspectRatio: 'auto', marginBottom: 10 }]}><Text style={styles.callName}>{p.name}</Text><Text style={styles.callSub}>{p.callsign || '—'}</Text><Text style={{ color: COLORS.green, fontSize: 12, marginTop: 8 }}>● {t.connectedShort}</Text></View>))}{roomParticipants.filter(p => p.peerId !== userCode).length === 0 && <Text style={{ color: COLORS.muted, textAlign: 'center' }}>{t.waiting}</Text>}</View>
         </View>
         <View style={{ alignItems: 'center', paddingBottom: 40 }}><SmoothButton style={styles.endCallBtn} onPress={() => { setIsInCall(false); setCallMinimized(false); setScreen('room'); }}><Ionicons name="call" size={28} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} /></SmoothButton></View>
       </SafeAreaView>
@@ -633,7 +636,7 @@ export default function App() {
                   </View>
                 </View>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border }}>
-                  <TouchableOpacity onPress={() => copyToClipboard(myLocalIp)} style={styles.connectIpBadge}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{myLocalIp}</Text><Ionicons name="copy-outline" size={12} color="#fff" style={{ marginLeft: 6 }} /></TouchableOpacity>
+                  <TouchableOpacity onPress={() => copyToClipboard(myLocalIp)} style={styles.connectIpBadge}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{p.callsign || myLocalIp}</Text><Ionicons name="copy-outline" size={12} color="#fff" style={{ marginLeft: 6 }} /></TouchableOpacity>
                   {isMe && <View style={styles.connectYouBadge}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{t.you}</Text></View>}
                 </View>
               </View>

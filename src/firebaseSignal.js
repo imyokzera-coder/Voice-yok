@@ -16,6 +16,7 @@ export async function createRoom(roomId, roomName, user) {
 
   await roomPath.child('participants').child(user.id).set({
     name: user.name,
+    callsign: user.callsign || '',
     isHost: true,
     joinedAt: database.ServerValue.TIMESTAMP,
   });
@@ -39,6 +40,7 @@ export async function joinRoom(roomId, user) {
 
   await roomPath.child('participants').child(user.id).set({
     name: user.name,
+    callsign: user.callsign || '',
     isHost: false,
     joinedAt: database.ServerValue.TIMESTAMP,
   });
@@ -64,6 +66,7 @@ export function onParticipants(roomId, callback) {
       peerId: id,
       name: p?.name || 'User',
       isHost: !!p?.isHost,
+      callsign: p?.callsign || '',
     }));
     callback(list);
   };
