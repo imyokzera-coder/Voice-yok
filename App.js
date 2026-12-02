@@ -1,11 +1,11 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet, Text, View, TextInput, SafeAreaView, ScrollView, KeyboardAvoidingView,
   Platform, Clipboard, Alert, Animated, TouchableOpacity, Vibration,
   Image, Modal, Dimensions, Pressable, StatusBar, FlatList, PanResponder
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useAudioPlayer, useAudioRecorder, Audio } from 'expo-av';
+import { Audio } from 'expo-av';
 import { RTCPeerConnection, mediaDevices, RTCIceCandidate, RTCSessionDescription } from 'react-native-webrtc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -22,6 +22,48 @@ import {
   onSignal,
   clearSignals,
 } from './src/firebaseSignal';
+
+
+// === expo-av shim (API как у expo-audio) ===
+function useAudioPlayer() {
+  const soundRef = useRef(null);
+  const volRef = useRef(1);
+  return useMemo(() => ({
+    async replace(source) {
+      if (soundRef.current) { try { await soundRef.current.unloadAsync(); } catch(e){} }
+      const { sound } = await Audio.Sound.createAsync(source, { shouldPlay: false, volume: volRef.current });
+      soundRef.current = sound;
+    },
+    play() { if (soundRef.current) soundRef.current.playAsync(); },
+    pause() { if (soundRef.current) soundRef.current.pauseAsync(); },
+    seekTo(pos) { if (soundRef.current) soundRef.current.setPositionAsync(pos); },
+    get volume() { return volRef.current; },
+    set volume(v) { volRef.current = v; if (soundRef.current) soundRef.current.setVolumeAsync(v); },
+  }), []);
+}
+
+function useAudioRecorder(options) {
+  const recRef = useRef(null);
+  const uriRef = useRef(null);
+  return useMemo(() => ({
+    get uri() { return uriRef.current; },
+    async prepareToRecordAsync() {
+      if (recRef.current) { try { await recRef.current.stopAndUnloadAsync(); } catch(e){} }
+      const r = new Audio.Recording();
+      await r.prepareToRecordAsync(options);
+      recRef.current = r;
+    },
+    record() { if (recRef.current) recRef.current.startRecordingAsync(); },
+    async stop() {
+      if (recRef.current) {
+        await recRef.current.stopAndUnloadAsync();
+        uriRef.current = recRef.current.getURI();
+        recRef.current = null;
+      }
+    },
+  }), []);
+}
+// === end shim ===
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
