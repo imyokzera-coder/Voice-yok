@@ -174,7 +174,6 @@ export default function App() {
   const [tab, setTab] = useState('home');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
   const [name, setName] = useState('');
   const [userCode, setUserCode] = useState('');
   const [avatar, setAvatar] = useState(null);
