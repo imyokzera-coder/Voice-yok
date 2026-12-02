@@ -218,6 +218,9 @@ export default function App() {
   const [roomChatMessages, setRoomChatMessages] = useState([]);
   const [roomChatInput, setRoomChatInput] = useState('');
   const [speakingParticipants, setSpeakingParticipants] = useState([]);
+  const [dataChannel, setDataChannel] = useState(null);
+  const [receivedData, setReceivedData] = useState([]);
+  const [sendDataInput, setSendDataInput] = useState('');
 
   const t = LANG[language];
 
@@ -317,6 +320,21 @@ export default function App() {
       }
     } catch (e) {}
     unsubParticipants.current = onParticipants(roomId, (list) => setRoomParticipants(list));
+    
+    // Data Channel для передачи данных
+    if (!dataChannel && peerConnection.current) {
+      const dc = peerConnection.current.createDataChannel('gameData');
+      dc.onopen = () => console.log('Data Channel открыт');
+      dc.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          setReceivedData(prev => [...prev.slice(-50), { ...data, time: new Date().toLocaleTimeString() }]);
+        } catch (e) {
+          setReceivedData(prev => [...prev.slice(-50), { raw: event.data, time: new Date().toLocaleTimeString() }]);
+        }
+      };
+      setDataChannel(dc);
+    }
     unsubMessages.current = onRoomMessages(roomId, (list) => {
       setRoomChatMessages(list.map(m => ({ ...m, isMe: m.peerId === userCode, time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '' })));
       setTimeout(() => { if (roomChatFlatListRef.current) roomChatFlatListRef.current.scrollToEnd({ animated: true }); }, 80);
@@ -756,6 +774,41 @@ export default function App() {
               </View>
             );
           })}
+          <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>📡 Данные (Data Channel)</Text>
+          <View style={styles.card}>
+            <View style={{ padding: 12 }}>
+              <Text style={{ color: COLORS.muted, fontSize: 12, marginBottom: 8 }}>Отправить JSON или текст:</Text>
+              <TextInput
+                style={[styles.chatTextInput, { minHeight: 40, marginBottom: 8 }]}
+                placeholder='{"action": "move", "x": 10}'
+                placeholderTextColor={COLORS.muted}
+                value={sendDataInput}
+                onChangeText={setSendDataInput}
+                multiline
+              />
+              <SmoothButton
+                style={[styles.primaryBtn, { backgroundColor: dataChannel ? COLORS.green : COLORS.muted }]}
+                onPress={sendGameData}
+              >
+                <Text style={styles.primaryBtnText}>Отправить</Text>
+              </SmoothButton>
+            </View>
+            {receivedData.length > 0 && (
+              <View style={{ borderTopWidth: 1, borderTopColor: COLORS.border, padding: 12, maxHeight: 200 }}>
+                <Text style={{ color: COLORS.muted, fontSize: 12, marginBottom: 8 }}>Получено ({receivedData.length}):</Text>
+                <ScrollView style={{ maxHeight: 150 }}>
+                  {receivedData.slice(-10).map((d, i) => (
+                    <View key={i} style={{ backgroundColor: d.sent ? COLORS.green + '22' : COLORS.primary + '22', padding: 8, borderRadius: 6, marginBottom: 4 }}>
+                      <Text style={{ color: COLORS.text, fontSize: 11, fontFamily: 'monospace' }}>
+                        {d.sent ? '→ ' : '← '}{d.time} {d.raw || JSON.stringify(d.data || d)}
+                      </Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.invite}</Text>
           {contacts.length === 0 ? (<Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.noContacts}</Text>) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
