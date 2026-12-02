@@ -384,9 +384,8 @@ export default function App() {
 
   const leaveRoom = async () => {
     playClick();
-    const rid = roomCode;
     await cleanupRoom();
-    const updatedLobbies = lobbies.filter(l => l.id !== rid);
+    const updatedLobbies = lobbies.filter(l => l.id !== roomCode);
     setLobbies(updatedLobbies);
     await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(updatedLobbies));
     setScreen('main');
@@ -406,7 +405,11 @@ export default function App() {
     if (localStreamRef.current) { try { localStreamRef.current.getAudioTracks().forEach(t => { t.enabled = next; }); } catch (e) {} }
   };
 
-  const inviteFriend = (friend) => { playClick(); setShowInviteModal(false); showConnectionToast(`${t.inviteSent}: ${friend.name}`); };
+  const inviteFriend = (friend) => {
+    playClick();
+    setShowInviteModal(false);
+    showConnectionToast(`Приглашение отправлено: ${friend.name}`);
+  };
 
   const testMic = async () => {
     playClick();
@@ -737,7 +740,16 @@ export default function App() {
               <Text style={styles.sectionTitle}>{t.rooms}</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <SmoothButton style={[styles.createBtn, { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { playClick(); setShowJoinModal(true); }}><Ionicons name="log-in-outline" size={16} color={COLORS.text} /><Text style={{ color: COLORS.text, fontWeight: '600', marginLeft: 4 }}>{t.joinRoom}</Text></SmoothButton>
-                <SmoothButton style={styles.createBtn} onPress={openCreateModal}><Ionicons name="add" size={16} color="#fff" /><Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>{t.create}</Text></SmoothButton>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <SmoothButton style={[styles.createBtn, { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { playClick(); setShowJoinModal(true); }}>
+                  <Ionicons name="log-in-outline" size={16} color={COLORS.text} />
+                  <Text style={{ color: COLORS.text, fontWeight: '600', marginLeft: 4 }}>{t.joinRoom}</Text>
+                </SmoothButton>
+                <SmoothButton style={styles.createBtn} onPress={openCreateModal}>
+                  <Ionicons name="add" size={16} color="#fff" />
+                  <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 4 }}>{t.create}</Text>
+                </SmoothButton>
+              </View>
               </View>
             </View>
             {lobbies.length === 0 && <Text style={styles.empty}>{t.noRooms}</Text>}
@@ -794,9 +806,18 @@ export default function App() {
       <Modal visible={showChatMenu} transparent animationType="fade">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
-            <TouchableOpacity style={styles.chatMenuBtn} onPress={() => { setShowChatMenu(false); setShowPersonalModal(true); }}><Ionicons name="person" size={20} color="#fff" /><Text style={styles.chatMenuText}>{t.addFriend}</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.chatMenuBtn, { marginTop: 0 }]} onPress={() => { setShowChatMenu(false); setShowGroupModal(true); }}><Ionicons name="people" size={20} color="#fff" /><Text style={styles.chatMenuText}>{t.createGroup}</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.chatMenuBtn, { backgroundColor: COLORS.red, marginTop: 16 }]} onPress={() => setShowChatMenu(false)}><Ionicons name="close" size={20} color="#fff" /><Text style={styles.chatMenuText}>{t.close}</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.chatMenuBtn, { backgroundColor: '#2a2a3a', borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { setShowChatMenu(false); setShowPersonalModal(true); }}>
+              <Ionicons name="person" size={20} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600', marginLeft: 10 }}>{t.addFriend}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.chatMenuBtn, { backgroundColor: '#2a2a3a', borderWidth: 1, borderColor: COLORS.border, marginTop: 10 }]} onPress={() => { setShowChatMenu(false); setShowGroupModal(true); }}>
+              <Ionicons name="people" size={20} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600', marginLeft: 10 }}>{t.createGroup}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.chatMenuBtn, { backgroundColor: COLORS.red, marginTop: 16 }]} onPress={() => setShowChatMenu(false)}>
+              <Ionicons name="close" size={20} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600', marginLeft: 10 }}>Закрыть</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
