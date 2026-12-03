@@ -268,7 +268,7 @@ export default function App() {
         let code = await AsyncStorage.getItem('@vy_code');
         if (!code) { code = generateUserId(); await AsyncStorage.setItem('@vy_code', code); }
         setUserCode(code);
-        const sn = await AsyncStorage.getItem('@vy_name'); if (sn) setName(sn); else setShowOnboarding(true); else setShowOnboarding(true); else setShowOnboarding(true);
+        const sn = await AsyncStorage.getItem('@vy_name'); if (sn) setName(sn); else setShowOnboarding(true);
         const sa = await AsyncStorage.getItem('@vy_avatar'); if (sa) setAvatar(sa);
         const sc2 = await AsyncStorage.getItem('@vy_contacts'); if (sc2) setContacts(JSON.parse(sc2));
         const sl = await AsyncStorage.getItem('@vy_lobbies'); if (sl) setLobbies(JSON.parse(sl));
