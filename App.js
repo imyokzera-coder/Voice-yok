@@ -703,6 +703,7 @@ export default function App() {
         <View style={styles.chatHeader}>
           <SmoothButton onPress={() => { setScreen('main'); setActiveChat(null); }}><Ionicons name="chevron-back" size={24} color={COLORS.text} /></SmoothButton>
           <View style={{ flex: 1, marginLeft: 10 }}><Text style={styles.headerTitle}>{activeChat.name}</Text><Text style={{ color: COLORS.muted, fontSize: 11 }}>{activeChat.code}</Text></View>
+          <SmoothButton onPress={() => { playClick(); setIsInCall(true); setCallMinimized(false); setCallPillHidden(false); setScreen('call'); }}><Ionicons name="call" size={20} color={COLORS.green} /></SmoothButton>
           <SmoothButton onPress={deleteChat}><Ionicons name="trash-outline" size={20} color={COLORS.red} /></SmoothButton>
         </View>
         <FlatList ref={chatFlatListRef} data={chatMsgs} keyExtractor={(item) => item.id} contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
@@ -724,7 +725,7 @@ export default function App() {
           <View style={styles.chatInputBar}>
             <TextInput style={styles.chatTextInput} placeholder={t.writeMsg} placeholderTextColor={COLORS.muted} value={msg} onChangeText={setMsg} multiline maxLength={500} />
             <SmoothButton style={styles.micBtn} onPressIn={chatVoicePressIn} onPressOut={chatVoicePressOut}><Ionicons name="mic" size={22} color="#fff" /></SmoothButton>
-            {msg.trim() ? <SmoothButton style={styles.sendBtn} onPress={sendChatMessage}><Ionicons name="send" size={22} color="#fff" /></SmoothButton> : null}
+            <SmoothButton style={[styles.sendBtn, { backgroundColor: msg.trim() ? COLORS.primary : COLORS.card2 }]} onPress={sendChatMessage}><Ionicons name="send" size={22} color={msg.trim() ? "#fff" : COLORS.muted} /></SmoothButton>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -785,7 +786,7 @@ export default function App() {
           )}
         </ScrollView>
         {isInCall && callMinimized && !callPillHidden && <MiniCallPill duration={formatTime(callDuration)} muted={!myMicOn} onOpen={() => { setCallMinimized(false); setScreen('call'); }} onToggleMute={toggleRoomMic} onHide={() => setCallPillHidden(true)} />}
-        <Modal visible={showInviteModal} transparent animationType="slide">
+        <Modal visible={showInviteModal} transparent animationType="fade">
           <View style={styles.modalBg}>
             <View style={[styles.modalCard, { maxHeight: '70%' }]}>
               <Text style={styles.modalTitle}>{t.invite}</Text>
