@@ -772,41 +772,6 @@ export default function App() {
               </View>
             );
           })}
-          <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>📡 Данные (Data Channel)</Text>
-          <View style={styles.card}>
-            <View style={{ padding: 12 }}>
-              <Text style={{ color: COLORS.muted, fontSize: 12, marginBottom: 8 }}>Отправить JSON или текст:</Text>
-              <TextInput
-                style={[styles.chatTextInput, { minHeight: 40, marginBottom: 8 }]}
-                placeholder='{"action": "move", "x": 10}'
-                placeholderTextColor={COLORS.muted}
-                value={sendDataInput}
-                onChangeText={setSendDataInput}
-                multiline
-              />
-              <SmoothButton
-                style={[styles.primaryBtn, { backgroundColor: dataChannel ? COLORS.green : COLORS.muted }]}
-                onPress={sendGameData}
-              >
-                <Text style={styles.primaryBtnText}>Отправить</Text>
-              </SmoothButton>
-            </View>
-            {receivedData.length > 0 && (
-              <View style={{ borderTopWidth: 1, borderTopColor: COLORS.border, padding: 12, maxHeight: 200 }}>
-                <Text style={{ color: COLORS.muted, fontSize: 12, marginBottom: 8 }}>Получено ({receivedData.length}):</Text>
-                <ScrollView style={{ maxHeight: 150 }}>
-                  {receivedData.slice(-10).map((d, i) => (
-                    <View key={i} style={{ backgroundColor: d.sent ? COLORS.green + '22' : COLORS.primary + '22', padding: 8, borderRadius: 6, marginBottom: 4 }}>
-                      <Text style={{ color: COLORS.text, fontSize: 11, fontFamily: 'monospace' }}>
-                        {d.sent ? '→ ' : '← '}{d.time} {d.raw || JSON.stringify(d.data || d)}
-                      </Text>
-                    </View>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t.invite}</Text>
           {contacts.length === 0 ? (<Text style={{ color: COLORS.muted, fontSize: 13 }}>{t.noContacts}</Text>) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -864,7 +829,7 @@ export default function App() {
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>{t.rooms}</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <SmoothButton style={[styles.createBtn, { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { playClick(); setShowJoinModal(true); }}><Ionicons name="log-in-outline" size={16} color={COLORS.text} /><Text style={{ color: COLORS.text, fontWeight: '600', marginLeft: 4 }}>{t.joinRoom}</Text></SmoothButton>
+                
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                 <SmoothButton style={[styles.createBtn, { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border }]} onPress={() => { playClick(); setShowJoinModal(true); }}>
                   <Ionicons name="log-in-outline" size={16} color={COLORS.text} />
