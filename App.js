@@ -53,7 +53,7 @@ export default function App() {
   const [newNameInput,setNewNameInput]=useState('');
   const [showOnboarding,setShowOnboarding]=useState(false);
   const [showProfile,setShowProfile]=useState(false);
-  const [showChatOptions,setShowChatOptions]=useState(false);
+  const [showChatOptions,setShowChatOptions]=useState(false);const [searchId,setSearchId]=useState('');
   const [isInCall,setIsInCall]=useState(false);
   const [callMinimized,setCallMinimized]=useState(false);
   const [callPillHidden,setCallPillHidden]=useState(false);
