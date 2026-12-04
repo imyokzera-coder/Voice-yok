@@ -81,11 +81,6 @@
       "expo-asset",
       "expo-font"
     ],
-    "extra": {
-      "eas": {
-        "projectId": null
-      }
-    },
     "owner": "yokzera.voiceyok"
   }
 }
