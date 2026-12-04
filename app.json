@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "voiceyok",
-    "slug": "voiceyok",
+    "slug": "voice-yok-new",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -83,8 +83,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "2f1699a5-5784-4d6b-a08a-8d60bc12c813"
+        "projectId": null
       }
-    }
+    },
+    "owner": "yokzera.voiceyok"
   }
 }
