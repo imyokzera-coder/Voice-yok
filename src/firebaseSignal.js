@@ -151,4 +151,4 @@ export function onSignal(roomId, myUserId, cb) {
 
 export async function clearSignals(roomId, userId) {
   await remove(ref(db, `rooms/${roomId}/signals/${userId}`));
-    }
+}
