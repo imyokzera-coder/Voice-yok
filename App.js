@@ -266,14 +266,192 @@ export default function App() {
       <Modal visible={pendingRequest !== null} transparent animationType="fade"><View style={styles.modalBg}><GlassCard style={styles.modalCard} glass={theme.glass} intensity={theme.blur}><View style={{ padding: 22, alignItems: 'center', width: '100%' }}><MaterialCommunityIcons name="account-question" size={48} color={colors.primary} /><Text style={styles.modalTitle}>{pendingRequest?.name || '?'}</Text><Text style={{ color: colors.muted, fontSize: 14, textAlign: 'center', marginBottom: 20 }}>{t.requestFrom}</Text><View style={styles.modalButtons}><GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.modalBtn, { backgroundColor: colors.card2 }]} onPress={handleDeclineRequest}><Text style={styles.modalBtnText}>{t.decline}</Text></GlassButton><GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.modalBtn, { backgroundColor: colors.green }]} onPress={handleAcceptRequest}><Text style={styles.modalBtnText}>{t.accept}</Text></GlassButton></View></View></GlassCard></View></Modal>
     {callPillEl}</SafeAreaView>); }
 
-  if (screen === 'room' && isInRoom) { return (<SafeAreaView style={styles.container}>{connectionToast && <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? colors.green : colors.red }]}><Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" /><Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text></View>}<View style={styles.roomHeader}><View style={{ flex: 1, marginRight: 10 }}><Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text><TouchableOpacity onPress={() => copyToClipboard(roomCode)}><Text style={styles.roomIdText}>ID: {roomCode} <Ionicons name="copy-outline" size={12} color={colors.muted} /></Text></TouchableOpacity></View><GlassButton icon glass={theme.glass} intensity={theme.blur} style={styles.minBtn} onPress={() => { setRoomMinimized(true); setScreen('main'); }}><Ionicons name="chevron-down" size={22} color={colors.text} /></GlassButton><GlassButton glass={theme.glass} intensity={theme.blur} style={styles.exitBtn} onPress={leaveRoom}><Text style={{ color: '#fff', fontWeight: '600' }}>{t.leaveRoom}</Text></GlassButton></View>
-  <ScrollView contentContainerStyle={{ padding: 16 }} style={{ flex: 1 }}><GlassCard style={[styles.bigCard, { marginBottom: 12 }]} glass={theme.glass} intensity={theme.blur}><View style={{ padding: 14 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}><View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}><Text style={{ color: colors.text, fontSize: 15, fontWeight: '700' }}>{t.participants}</Text><Text style={{ color: colors.muted, fontSize: 13 }}>{roomParticipants.length} / 15</Text></View><Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>P2P Local</Text></View><View style={{ flexDirection: 'row', gap: 6 }}><GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.actionBtn, { backgroundColor: colors.greenSoft }]} onPress={() => { playClick(); setIsInCall(true); setCallMinimized(false); setCallPillHidden(false); setScreen('call'); }}><Ionicons name="call" size={14} color={colors.green} /><Text style={{ color: colors.green, fontWeight: '600', fontSize: 12 }}>{t.call}</Text></GlassButton><GlassButton glass={theme.glass} intensity={theme.blur} style={styles.actionBtn} onPress={() => copyToClipboard(roomCode)}><Ionicons name="copy-outline" size={14} color={colors.muted} /><Text style={{ color: colors.muted, fontWeight: '600', fontSize: 12 }}>{t.copyId}</Text></GlassButton><GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.actionBtn, { backgroundColor: colors.primarySoft }]} onPress={() => { playClick(); setShowInviteModal(true); }}><Ionicons name="person-add" size={14} color={colors.primary} /><Text style={{ color: colors.primary, fontWeight: '600', fontSize: 12 }}>{t.invite}</Text></GlassButton></View></View></GlassCard>
-  <TouchableOpacity style={styles.expandHeader} onPress={() => setParticipantsExpanded(!participantsExpanded)}><Text style={styles.sectionTitle}>{t.participants}</Text><Ionicons name={participantsExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} /></TouchableOpacity>
-  {participantsExpanded && <View style={styles.participantsGrid}>{roomParticipants.map((p, idx) => { const isMe = p.peerId === userCode; return (<GlassCard key={p.peerId + idx} style={styles.participantCard} glass={theme.glass} intensity={theme.blur}><View style={{ padding: 10, flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%' }}><View style={styles.participantAvatar}>{p.avatar ? <Image source={{ uri: p.avatar }} style={styles.participantAvatarImg} /> : <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>{(p.name || '?')[0].toUpperCase()}</Text>}<View style={styles.participantOnlineDot} /></View><View style={styles.participantInfo}><Text style={styles.participantName} numberOfLines={1}>{p.name}</Text><Text style={styles.participantId}>{p.callsign || myLocalIp}</Text><Text style={styles.participantStatus}>● {t.connected}</Text></View>{isMe && <View style={styles.participantYouBadge}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 9 }}>{t.you}</Text></View>}</View></GlassCard>); })}</View>}
-  </ScrollView>
-  <View style={styles.roomChatContainer}><Text style={styles.roomChatTitle}>💬 {t.roomChat}</Text><GlassCard style={styles.roomChatBox} glass={theme.glass} intensity={theme.blur}><View style={{ flex: 1 }}><FlatList ref={roomChatFlatListRef} data={roomChatMessages} keyExtractor={(i) => i.id} style={{ minHeight: 80, maxHeight: 180 }} windowSize={10} onContentSizeChange={() => safeScrollToEnd(roomChatFlatListRef)} onScroll={onScrollRoom} scrollEventThrottle={16} ListEmptyComponent={<Text style={{ color: colors.muted, fontSize: 12, padding: 10 }}>{t.noMessages}</Text>} renderItem={({ item }) => (<View style={[styles.roomMsgBubble, item.isMe ? styles.msgMe : styles.msgOther]}><Text style={{ color: colors.muted, fontSize: 9, marginBottom: 1 }}>{item.name} · {item.time}</Text><Text style={styles.msgText}>{item.text}</Text></View>)} />{showRoomScroll && <View style={{ alignItems: 'flex-end', paddingHorizontal: 10, paddingBottom: 4 }}><TouchableOpacity style={styles.scrollDownBtn} onPress={() => safeScrollToEnd(roomChatFlatListRef)}><Ionicons name="chevron-down" size={16} color="#fff" /></TouchableOpacity></View>}<View style={{ flexDirection: 'row', padding: 8, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 }}><TextInput style={[styles.chatTextInput, { flex: 1 }]} placeholder={t.typeMsg} placeholderTextColor={colors.muted} value={roomChatInput} onChangeText={setRoomChatInput} onSubmitEditing={sendRoomChatMessage} /><GlassButton icon glass={theme.glass} intensity={theme.blur} style={[styles.sendBtn, { backgroundColor: roomChatInput.trim() ? colors.primary : colors.card2 }]} onPress={sendRoomChatMessage}><Ionicons name="send" size={18} color={roomChatInput.trim() ? '#fff' : colors.muted} /></GlassButton></View></View></GlassCard></View>
-      <Modal visible={showInviteModal} transparent animationType="fade"><View style={styles.modalBg}><GlassCard style={[styles.modalCard, { maxHeight: '70%' }]} glass={theme.glass} intensity={theme.blur}><View style={{ padding: 22, alignItems: 'center', width: '100%' }}><Text style={styles.modalTitle}>{t.invite}</Text><ScrollView style={{ maxHeight: 300, width: '100%' }}>{contacts.length === 0 && <Text style={{ color: colors.muted, textAlign: 'center', marginVertical: 20 }}>{t.noContacts}</Text>}{contacts.map(c => (<View key={c.code} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.card2, justifyContent: 'center', alignItems: 'center' }}>{c.avatar ? <Image source={{ uri: c.avatar }} style={{ width: 40, height: 40, borderRadius: 12 }} /> : <Text style={{ color: '#fff', fontWeight: '700' }}>{(c.name || '?')[0]}</Text>}</View><Text style={{ color: colors.text, fontSize: 15 }}>{c.name}</Text></View><GlassButton glass={theme.glass} intensity={theme.blur} style={{ backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 8 }} onPress={() => inviteFriend(c)}><Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>{t.invite}</Text></GlassButton></View>))}</ScrollView><GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.primaryBtn, { marginTop: 16, backgroundColor: colors.redSoft }]} onPress={() => setShowInviteModal(false)}><Text style={[styles.primaryBtnText, { color: colors.red }]}>{t.close}</Text></GlassButton></View></GlassCard></View></Modal>
-    {callPillEl}</SafeAreaView>); }
+  // ==================== ROOM SCREEN ====================
+  if (screen === 'room' && isInRoom) {
+    return (
+      <SafeAreaView style={styles.container}>
+        {connectionToast && (
+          <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? colors.green : colors.red }]}>
+            <Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text>
+          </View>
+        )}
+        <View style={styles.roomHeader}>
+          <View style={{ flex: 1, marginRight: 10 }}>
+            <Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text>
+            <TouchableOpacity onPress={() => copyToClipboard(roomCode)}>
+              <Text style={styles.roomIdText}>ID: {roomCode} <Ionicons name="copy-outline" size={12} color={colors.muted} /></Text>
+            </TouchableOpacity>
+          </View>
+          <GlassButton icon glass={theme.glass} intensity={theme.blur} style={styles.minBtn} onPress={() => { setRoomMinimized(true); setScreen('main'); }}>
+            <Ionicons name="chevron-down" size={22} color={colors.text} />
+          </GlassButton>
+          <GlassButton glass={theme.glass} intensity={theme.blur} style={styles.exitBtn} onPress={leaveRoom}>
+            <Text style={{ color: '#fff', fontWeight: '600' }}>{t.leaveRoom}</Text>
+          </GlassButton>
+        </View>
+
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 20 }} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+          <GlassCard style={[styles.bigCard, { marginBottom: 12 }]} glass={theme.glass} intensity={theme.blur}>
+            <View style={{ padding: 14 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                  <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700' }}>{t.participants}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 13 }}>{roomParticipants.length} / 15</Text>
+                </View>
+                <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>P2P Local</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                <GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.actionBtn, { backgroundColor: colors.greenSoft }]} onPress={() => { playClick(); setIsInCall(true); setCallMinimized(false); setCallPillHidden(false); setScreen('call'); }}>
+                  <Ionicons name="call" size={14} color={colors.green} />
+                  <Text style={{ color: colors.green, fontWeight: '600', fontSize: 12 }}>{t.call}</Text>
+                </GlassButton>
+                <GlassButton glass={theme.glass} intensity={theme.blur} style={styles.actionBtn} onPress={() => copyToClipboard(roomCode)}>
+                  <Ionicons name="copy-outline" size={14} color={colors.muted} />
+                  <Text style={{ color: colors.muted, fontWeight: '600', fontSize: 12 }}>{t.copyId}</Text>
+                </GlassButton>
+                <GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.actionBtn, { backgroundColor: colors.primarySoft }]} onPress={() => { playClick(); setShowInviteModal(true); }}>
+                  <Ionicons name="person-add" size={14} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 12 }}>{t.invite}</Text>
+                </GlassButton>
+              </View>
+            </View>
+          </GlassCard>
+
+          <TouchableOpacity style={styles.expandHeader} onPress={() => setParticipantsExpanded(!participantsExpanded)}>
+            <Text style={styles.sectionTitle}>{t.participants}</Text>
+            <Ionicons name={participantsExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+          </TouchableOpacity>
+
+          {participantsExpanded && (
+            <View style={{ gap: 10 }}>
+              {roomParticipants.map((p, idx) => {
+                const isMe = p.peerId === userCode;
+                return (
+                  <GlassCard key={p.peerId + idx} style={styles.participantRowCard} glass={theme.glass} intensity={theme.blur}>
+                    <View style={{ padding: 14, width: '100%' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <View style={styles.participantAvatarBig}>
+                          {p.avatar ? <Image source={{ uri: p.avatar }} style={styles.participantAvatarBigImg} /> : <Text style={{ color: '#fff', fontWeight: '800', fontSize: 20 }}>{(p.name || '?')[0].toUpperCase()}</Text>}
+                          <View style={styles.participantOnlineDot} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.participantName} numberOfLines={1}>{p.name}</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                            <MaterialCommunityIcons name="skull" size={13} color={colors.green} />
+                            <Text style={styles.participantStatus}>● {t.connected}</Text>
+                          </View>
+                        </View>
+                      </View>
+                      <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 12 }} />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <TouchableOpacity
+                          style={styles.ipPill}
+                          onPress={() => copyToClipboard(p.callsign || myLocalIp)}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.ipPillText}>{p.callsign || myLocalIp}</Text>
+                          <Ionicons name="copy-outline" size={14} color="#fff" />
+                        </TouchableOpacity>
+                        {isMe && (
+                          <View style={styles.participantYouBadge}>
+                            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{t.you}</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  </GlassCard>
+                );
+              })}
+            </View>
+          )}
+
+          <View style={{ marginTop: 16 }}>
+            <Text style={styles.sectionTitle}>{t.invite}</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, marginTop: 6 }}>
+              {contacts.length === 0 ? t.noContacts : `${contacts.length}`}
+            </Text>
+          </View>
+        </ScrollView>
+
+        {/* ROOM CHAT FIXED */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+          <View style={styles.roomChatContainer}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <Text style={styles.roomChatTitle}>💬 {t.roomChat}</Text>
+            </View>
+            <GlassCard style={styles.roomChatBox} glass={theme.glass} intensity={theme.blur}>
+              <View style={{ width: '100%' }}>
+                <FlatList
+                  ref={roomChatFlatListRef}
+                  data={roomChatMessages}
+                  keyExtractor={(i) => i.id}
+                  style={{ maxHeight: 120 }}
+                  contentContainerStyle={{ padding: 10 }}
+                  windowSize={10}
+                  keyboardShouldPersistTaps="handled"
+                  onContentSizeChange={() => safeScrollToEnd(roomChatFlatListRef)}
+                  onScroll={onScrollRoom}
+                  scrollEventThrottle={16}
+                  ListEmptyComponent={<Text style={{ color: colors.muted, fontSize: 12, padding: 4 }}>{t.noMessages}</Text>}
+                  renderItem={({ item }) => (
+                    <View style={[styles.roomMsgBubble, item.isMe ? styles.msgMe : styles.msgOther]}>
+                      <Text style={{ color: colors.muted, fontSize: 9, marginBottom: 1 }}>{item.name} · {item.time}</Text>
+                      <Text style={styles.msgText}>{item.text}</Text>
+                    </View>
+                  )}
+                />
+                <View style={{ flexDirection: 'row', padding: 8, borderTopWidth: 1, borderTopColor: colors.border, gap: 6, alignItems: 'center' }}>
+                  <TextInput
+                    style={[styles.chatTextInput, { flex: 1 }]}
+                    placeholder={t.typeMsg}
+                    placeholderTextColor={colors.muted}
+                    value={roomChatInput}
+                    onChangeText={setRoomChatInput}
+                    onSubmitEditing={sendRoomChatMessage}
+                    returnKeyType="send"
+                  />
+                  <GlassButton icon glass={theme.glass} intensity={theme.blur} style={[styles.sendBtn, { backgroundColor: roomChatInput.trim() ? colors.primary : colors.card2 }]} onPress={sendRoomChatMessage}>
+                    <Ionicons name="send" size={18} color={roomChatInput.trim() ? '#fff' : colors.muted} />
+                  </GlassButton>
+                </View>
+              </View>
+            </GlassCard>
+          </View>
+        </KeyboardAvoidingView>
+
+        <Modal visible={showInviteModal} transparent animationType="fade">
+          <View style={styles.modalBg}>
+            <GlassCard style={[styles.modalCard, { maxHeight: '70%' }]} glass={theme.glass} intensity={theme.blur}>
+              <View style={{ padding: 22, alignItems: 'center', width: '100%' }}>
+                <Text style={styles.modalTitle}>{t.invite}</Text>
+                <ScrollView style={{ maxHeight: 300, width: '100%' }}>
+                  {contacts.length === 0 && <Text style={{ color: colors.muted, textAlign: 'center', marginVertical: 20 }}>{t.noContacts}</Text>}
+                  {contacts.map(c => (
+                    <View key={c.code} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.card2, justifyContent: 'center', alignItems: 'center' }}>
+                          {c.avatar ? <Image source={{ uri: c.avatar }} style={{ width: 40, height: 40, borderRadius: 12 }} /> : <Text style={{ color: '#fff', fontWeight: '700' }}>{(c.name || '?')[0]}</Text>}
+                        </View>
+                        <Text style={{ color: colors.text, fontSize: 15 }}>{c.name}</Text>
+                      </View>
+                      <GlassButton glass={theme.glass} intensity={theme.blur} style={{ backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 8 }} onPress={() => inviteFriend(c)}>
+                        <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>{t.invite}</Text>
+                      </GlassButton>
+                    </View>
+                  ))}
+                </ScrollView>
+                <GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.primaryBtn, { marginTop: 16, backgroundColor: colors.redSoft }]} onPress={() => setShowInviteModal(false)}>
+                  <Text style={[styles.primaryBtnText, { color: colors.red }]}>{t.close}</Text>
+                </GlassButton>
+              </View>
+            </GlassCard>
+          </View>
+        </Modal>
+        {callPillEl}
+      </SafeAreaView>
+    );
+  }
 
   return (<SafeAreaView style={styles.container}><StatusBar barStyle="light-content" />{connectionToast && <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? colors.green : colors.red }]}><Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" /><Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text></View>}<View style={styles.topBar}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><MaterialCommunityIcons name="skull" size={26} color={colors.green} /><Text style={styles.logo}>voice yok</Text></View><GlassButton icon glass={theme.glass} intensity={theme.blur} style={styles.iconBtn} onPress={() => setScreen('settings')}><Ionicons name="settings-outline" size={20} color={colors.muted} /></GlassButton></View><View style={{ flex: 1 }}>
     {tab === 'home' && (<ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}><Text style={styles.sectionTitle}>{t.friends}</Text><View style={styles.friendsRow}><View style={styles.friendCard}>{avatar ? <Image source={{ uri: avatar }} style={styles.friendAvatar} /> : <View style={[styles.friendAvatar, styles.placeholderAvatar]}><Ionicons name="person" size={26} color={colors.muted} /></View>}<Text style={styles.friendName} numberOfLines={1}>{name}</Text></View><GlassButton glass={theme.glass} intensity={theme.blur} style={styles.addFriendBtn} onPress={() => { playClick(); setTab('chat'); }}><Ionicons name="add" size={22} color={colors.primary} /><Text style={{ color: colors.primary, fontWeight: '600', fontSize: 12, marginTop: 2 }}>Add</Text></GlassButton></View><View style={styles.sectionHeader}><Text style={[styles.sectionTitle, { flex: 1 }]} numberOfLines={1}>{t.rooms}</Text><View style={{ flexDirection: 'row', gap: 6, flexShrink: 0 }}><GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.createBtn, { backgroundColor: colors.card2 }]} onPress={() => { playClick(); setShowJoinModal(true); }}><Ionicons name="log-in-outline" size={14} color={colors.text} /><Text style={{ color: colors.text, fontWeight: '600', marginLeft: 3, fontSize: 12 }} numberOfLines={1}>{t.joinRoom}</Text></GlassButton><GlassButton glass={theme.glass} intensity={theme.blur} style={styles.createBtn} onPress={openCreateModal}><Ionicons name="add" size={14} color="#fff" /><Text style={{ color: '#fff', fontWeight: '600', marginLeft: 3, fontSize: 12 }} numberOfLines={1}>{t.create}</Text></GlassButton></View></View>{lobbies.length === 0 && <Text style={styles.empty}>{t.noRooms}</Text>}{lobbies.map(l => (<View key={l.id} style={styles.lobbyRow}><GlassCard style={styles.lobbyCard} glass={theme.glass} intensity={theme.blur}><View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', padding: 12, paddingRight: 8, gap: 10 }}><View style={styles.lobbyIcon}><Ionicons name="game-controller" size={22} color={colors.primary} /></View><View style={{ flex: 1, marginRight: 10 }}><Text style={styles.lobbyTitle} numberOfLines={1}>{l.title}</Text><Text style={styles.lobbySub}>{l.players}/{l.max} · {l.id}</Text></View><TouchableOpacity style={styles.deleteBtn} onPress={() => { playClick(); Alert.alert(t.deleteQ, l.title, [{ text: t.cancel, style: 'cancel' }, { text: t.deleteW, style: 'destructive', onPress: () => deleteLobby(l.id) }]); }}><Ionicons name="trash" size={18} color="#fff" /></TouchableOpacity></View></GlassCard></View>))}</ScrollView>)}
@@ -412,15 +590,22 @@ function makeStyles(c) { return StyleSheet.create({
   roomChatTitle: { color: c.text, fontSize: 15, fontWeight: '700', marginBottom: 8 },
   roomChatBox: { padding: 0 },
   participantsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  // NEW ROOM PARTICIPANT ROW
+  participantRowCard: { width: '100%', padding: 0, borderColor: c.primary },
+  participantAvatarBig: { width: 56, height: 56, borderRadius: 16, backgroundColor: c.primary, justifyContent: 'center', alignItems: 'center', position: 'relative' },
+  participantAvatarBigImg: { width: 56, height: 56, borderRadius: 16 },
+  participantOnlineDot: { position: 'absolute', bottom: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: c.green, borderWidth: 2, borderColor: c.card },
+  participantName: { color: c.text, fontSize: 17, fontWeight: '700' },
+  participantStatus: { color: c.green, fontSize: 12, marginTop: 1 },
+  ipPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#14b8a6', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
+  ipPillText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  participantYouBadge: { backgroundColor: c.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 },
+  // old kept
   participantCard: { width: '48%', minHeight: 64, padding: 0 },
   participantAvatar: { width: 40, height: 40, borderRadius: 10, backgroundColor: c.primary, justifyContent: 'center', alignItems: 'center', position: 'relative' },
   participantAvatarImg: { width: 40, height: 40, borderRadius: 10 },
-  participantOnlineDot: { position: 'absolute', bottom: -1, right: -1, width: 10, height: 10, borderRadius: 5, backgroundColor: c.green, borderWidth: 2, borderColor: c.card },
   participantInfo: { flex: 1 },
-  participantName: { color: c.text, fontSize: 14, fontWeight: '700' },
   participantId: { color: c.muted, fontSize: 11, marginTop: 1 },
-  participantStatus: { color: c.green, fontSize: 10, marginTop: 1 },
-  participantYouBadge: { backgroundColor: c.primary, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   bottomSheet: { width: '100%', padding: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 30 },
   bottomSheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: c.border, alignSelf: 'center', marginTop: 12, marginBottom: 16 },
   bottomSheetRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 20, gap: 14 },
