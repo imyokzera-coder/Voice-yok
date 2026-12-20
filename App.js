@@ -22,6 +22,7 @@ const LANG = {
 };
 
 const DEFAULT_THEME = { h: 215, s: 0.72, l: 0.62, glass: true, blur: 50 };
+
 function hslToRgba(h, s, l, a) {
   h /= 360;
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
@@ -37,6 +38,7 @@ function hslToRgba(h, s, l, a) {
   const r = Math.round(f(h + 1 / 3) * 255), g = Math.round(f(h) * 255), b = Math.round(f(h - 1 / 3) * 255);
   return `rgba(${r},${g},${b},${a})`;
 }
+
 function themeToColors(th) {
   const h = th.h, s = th.s, l = th.l;
   return {
@@ -54,11 +56,24 @@ const genRoomId = () => Math.random().toString(36).substring(2, 8).toUpperCase()
 const fmtTime = (s) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
 const fmtLastSeen = (ts) => { if (!ts) return ''; const d = new Date(ts); const diff = Date.now() - ts; if (diff < 60000) return 'online'; return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`; };
 
+// ===== TURN / STUN СЕРВЕРЫ =====
 const DEFAULT_ICE_SERVERS = [
+  // Российские STUN (быстрее для РФ)
+  { urls: 'stun:stun.yandex.ru:3478' },
+  { urls: 'stun:stun.mail.ru:3478' },
+  { urls: 'stun:stun.vk.com:3478' },
+  // Глобальные STUN
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.nextcloud.com:443' },
+  // Публичные TURN (ретрансляция когда P2P невозможен)
   { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' }
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:turn.relay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:global.turn.twilio.com:3478?transport=udp', username: 'openrelayproject', credential: 'openrelayproject' }
 ];
 
 function useAudioPlayer() {
@@ -70,6 +85,7 @@ function useAudioPlayer() {
     get volume() { return v.current; }, set volume(x) { v.current = x; if (s.current) s.current.setVolumeAsync(x); }
   }), []);
 }
+
 function useAudioRecorder(opts) {
   const r = useRef(null); const u = useRef(null);
   return useMemo(() => ({
@@ -180,6 +196,7 @@ export default function App() {
   const [pendingRequest, setPendingRequest] = useState(null);
   const [participantsExpanded, setParticipantsExpanded] = useState(true);
   const [remoteMicStates, setRemoteMicStates] = useState({});
+  const [iceLog, setIceLog] = useState([]);
 
   const colors = useMemo(() => themeToColors(theme), [theme]);
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -294,6 +311,7 @@ export default function App() {
   const copyToClipboard = (text) => { playClick(); Clipboard.setString(text); showConnectionToast(t.copied + ': ' + text); };
   const savePrivateMessages = async (nm) => { setPrivateMessages(nm); try { await AsyncStorage.setItem('@vy_private_messages', JSON.stringify(nm)); } catch (e) { } };
   const safeScrollToEnd = (ref) => { try { if (ref && ref.current) ref.current.scrollToEnd({ animated: false }); } catch (e) { } };
+  const addIceLog = (msg) => { setIceLog(prev => [...prev.slice(-20), msg]); console.log('ICE:', msg); };
 
   const cleanupRoomListeners = () => {
     if (unsubParticipants.current) { try { unsubParticipants.current(); } catch (e) { } unsubParticipants.current = null; }
@@ -315,6 +333,7 @@ export default function App() {
     setRoomName('');
     setRoomMinimized(false);
     setRemoteMicStates({});
+    setIceLog([]);
   };
   const startRoomListeners = async (roomId) => {
     cleanupRoomListeners();
@@ -322,14 +341,26 @@ export default function App() {
       if (!peerConnection.current && localStreamRef.current) {
         peerConnection.current = new RTCPeerConnection({ iceServers: DEFAULT_ICE_SERVERS });
         localStreamRef.current.getTracks().forEach(x => peerConnection.current.addTrack(x, localStreamRef.current));
-        peerConnection.current.onicecandidate = (ev) => { if (ev.candidate && roomId) sendSignal(roomId, userCode, { candidate: ev.candidate }); };
+        peerConnection.current.onicecandidate = (ev) => {
+          if (ev.candidate) {
+            const info = `${ev.candidate.type} | ${ev.candidate.protocol || 'udp'} | ${ev.candidate.address || ''}`;
+            addIceLog(info);
+            if (roomId) sendSignal(roomId, userCode, { candidate: ev.candidate });
+          }
+        };
         peerConnection.current.ontrack = (ev) => {
           if (ev.streams && ev.streams[0]) {
             remoteStreamRef.current = ev.streams[0];
+            addIceLog('remote track received');
           }
         };
+        peerConnection.current.oniceconnectionstatechange = () => {
+          const state = peerConnection.current?.iceConnectionState;
+          addIceLog(`ICE state: ${state}`);
+        };
+        addIceLog('PC created with TURN servers');
       }
-    } catch (e) { }
+    } catch (e) { addIceLog('PC error: ' + e.message); }
     unsubParticipants.current = onParticipants(roomId, (l) => setRoomParticipants(l));
     unsubMessages.current = onRoomMessages(roomId, (l) => {
       setRoomChatMessages(l.map(m => ({ ...m, isMe: m.peerId === userCode, time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '' })));
@@ -343,14 +374,16 @@ export default function App() {
           const a = await peerConnection.current.createAnswer();
           await peerConnection.current.setLocalDescription(a);
           await sendSignal(roomId, userCode, { type: 'answer', signal: a });
+          addIceLog('got offer, sent answer');
         } else if (sig.type === 'answer') {
           await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
+          addIceLog('got answer');
         } else if (sig.candidate) {
           await peerConnection.current.addIceCandidate(new RTCIceCandidate(sig.candidate));
         } else if (sig.type === 'micState') {
           setRemoteMicStates(prev => ({ ...prev, [sig.from]: sig.micOn }));
         }
-      } catch (e) { }
+      } catch (e) { addIceLog('signal error: ' + e.message); }
     });
   };
 
