@@ -6,7 +6,7 @@ import { RTCPeerConnection, mediaDevices, RTCIceCandidate, RTCSessionDescription
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { BlurView } from 'expo-blur';
-import { joinRoom } from 'trystero/torrent';
+import { joinRoom } from '@trystero-p2p/torrent';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
