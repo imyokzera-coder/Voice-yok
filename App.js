@@ -103,27 +103,74 @@ const onUser = (code, cb) => { cb(localBus.users.get(code)); return localBus.on(
 let currentTracker = null;
 
 const fbCreateRoom = async (roomId, title, user) => {
+
+  // ===== PRESENCE / PARTICIPANTS =====
+
+// Отправка своего presence (повторяем при старте и периодически)
+const sendPresence = (roomId, me) => {
+  if (currentTracker) currentTracker.sendMessage({ type: 'presence', ...me });
+};
+
+const fbCreateRoom = async (roomId, title, user) => {
   currentTracker = new TrackerSignal(roomId, user.id);
   await currentTracker.start();
+  const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
   currentTracker.on('signal', (sig) => localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id }));
-  currentTracker.on('message', (msg) => localBus.emit('message:' + roomId, msg));
+  currentTracker.on('message', (msg) => {
+    if (msg && msg.type === 'presence') {
+      localBus.emit('participants:' + roomId, msg);
+    } else {
+      localBus.emit('message:' + roomId, msg);
+    }
+  });
   registerUser(user.id, user);
+  // добавь себя
+  localBus.emit('participants:' + roomId, me);
+  // отправь presence другим
+  sendPresence(roomId, me);
+  // повторяем presence каждые 5 сек, чтобы новые участники увидели тебя
+  const iv = setInterval(() => sendPresence(roomId, me), 5000);
+  localBus.roomPresenceInterval = iv;
 };
 
 const fbJoinRoom = async (roomId, user) => {
   currentTracker = new TrackerSignal(roomId, user.id);
   await currentTracker.start();
+  const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
   currentTracker.on('signal', (sig) => localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id }));
-  currentTracker.on('message', (msg) => localBus.emit('message:' + roomId, msg));
+  currentTracker.on('message', (msg) => {
+    if (msg && msg.type === 'presence') {
+      localBus.emit('participants:' + roomId, msg);
+    } else {
+      localBus.emit('message:' + roomId, msg);
+    }
+  });
   registerUser(user.id, user);
+  localBus.emit('participants:' + roomId, me);
+  sendPresence(roomId, me);
+  const iv = setInterval(() => sendPresence(roomId, me), 5000);
+  localBus.roomPresenceInterval = iv;
   return { roomName: roomId };
 };
 
 const fbLeaveRoom = async () => {
+  if (localBus.roomPresenceInterval) { clearInterval(localBus.roomPresenceInterval); localBus.roomPresenceInterval = null; }
   if (currentTracker) { currentTracker.close(); currentTracker = null; }
 };
 
-const onParticipants = (roomId, cb) => { cb([]); return () => {}; };
+// Подписка на участников: слушаем presence-события
+const onParticipants = (roomId, cb) => {
+  const seen = new Map();
+  const unsub = localBus.on('participants:' + roomId, (p) => {
+    if (!p || !p.peerId) return;
+    seen.set(p.peerId, { peerId: p.peerId, name: p.name || 'Peer', callsign: p.callsign || '', avatar: p.avatar || null });
+    cb(Array.from(seen.values()));
+  });
+  // если уже есть — сразу отдадим
+  cb(Array.from(seen.values()));
+  return unsub;
+};
+
 const sendRoomMessage = async (roomId, payload) => { if (currentTracker) currentTracker.sendMessage(payload); localBus.emit('message:' + roomId, payload); };
 const onRoomMessages = (roomId, cb) => localBus.on('message:' + roomId, cb);
 const sendSignal = (roomId, from, payload) => { if (currentTracker) currentTracker.sendSignal({ ...payload, from }); };
