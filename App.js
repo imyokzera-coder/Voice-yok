@@ -107,9 +107,9 @@ let presenceInterval = null;
 const sendPresence = (roomId, me) => {
   if (currentTracker) {
     try {
-      // маскируем presence под offer, чтобы трекер пропустил
       currentTracker.sendSignal({
         type: 'offer',
+        from: me.peerId,
         signal: { type: 'presence', ...me },
       });
     } catch (e) {}
@@ -122,7 +122,7 @@ const fbCreateRoom = async (roomId, title, user) => {
   const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
   currentTracker.on('signal', (sig) => {
     if (sig && sig.signal && sig.signal.type === 'presence') {
-      localBus.emit('participants:' + roomId, { ...sig.signal, peerId: sig.signal.peerId || sig.from });
+      localBus.emit('participants:' + roomId, { ...sig.signal, peerId: sig.from || sig.signal.peerId });
     } else {
       localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id });
     }
