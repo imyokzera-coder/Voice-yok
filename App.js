@@ -6,7 +6,7 @@ import { RTCPeerConnection, mediaDevices, RTCIceCandidate, RTCSessionDescription
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { BlurView } from 'expo-blur';
-import { joinRoom } from '@trystero-p2p/torrent';
+import { TrackerSignal } from './src/signal/trackerSignal';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -100,49 +100,33 @@ const updateUser = (code, data) => registerUser(code, data);
 const getUser = async (code) => localBus.users.get(code) || null;
 const onUser = (code, cb) => { cb(localBus.users.get(code)); return localBus.on('user:' + code, cb); };
 
-// ===== TRYSTERO SIGNALING =====
-let currentRoom = null;
-let currentRoomId = null;
-let currentMe = null;
+// ===== TRACKER SIGNALING =====
+let currentTracker = null;
 let presenceInterval = null;
 
-const sendPresence = (me) => {
-  if (currentRoom) {
-    try { currentRoom.send({ type: 'presence', ...me }); } catch (e) {}
+const sendPresence = (roomId, me) => {
+  if (currentTracker) {
+    try { currentTracker.sendSignal({ type: 'presence', ...me }); } catch (e) {}
   }
 };
 
 const fbCreateRoom = async (roomId, title, user) => {
-  currentRoomId = roomId;
-  currentMe = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar || null };
-  const config = {
-    appId: 'voiceyok',
-    rtcPolyfill: RTCPeerConnection,
-    iceServers: DEFAULT_ICE_SERVERS,
-  };
-  currentRoom = joinRoom(config, roomId);
-
-  currentRoom.onPeerJoin((peerId) => {
-    localBus.emit('participants:' + roomId, { peerId, name: 'Peer', callsign: '', avatar: null });
-    sendPresence(currentMe);
-  });
-  currentRoom.onPeerLeave((peerId) => {
-    localBus.emit('participantLeave:' + roomId, peerId);
-  });
-  currentRoom.onMessage((data, peerId) => {
-    if (data && data.type === 'presence') {
-      localBus.emit('participants:' + roomId, { ...data, peerId: data.peerId || peerId });
-    } else if (data && data.type === 'signal') {
-      localBus.emit('signal:' + roomId, { ...data, from: peerId });
+  currentTracker = new TrackerSignal(roomId, user.id);
+  await currentTracker.start();
+  const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
+  currentTracker.on('signal', (sig) => {
+    if (sig && sig.type === 'presence') {
+      localBus.emit('participants:' + roomId, { ...sig, peerId: sig.peerId || sig.from });
     } else {
-      localBus.emit('message:' + roomId, data);
+      localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id });
     }
   });
-
+  currentTracker.on('message', (msg) => localBus.emit('message:' + roomId, msg));
   registerUser(user.id, user);
-  localBus.emit('participants:' + roomId, currentMe);
-  sendPresence(currentMe);
-  presenceInterval = setInterval(() => sendPresence(currentMe), 5000);
+  localBus.emit('participants:' + roomId, me);
+  sendPresence(roomId, me);
+  if (presenceInterval) clearInterval(presenceInterval);
+  presenceInterval = setInterval(() => sendPresence(roomId, me), 5000);
 };
 
 const fbJoinRoom = async (roomId, user) => {
@@ -152,9 +136,7 @@ const fbJoinRoom = async (roomId, user) => {
 
 const fbLeaveRoom = async () => {
   if (presenceInterval) { clearInterval(presenceInterval); presenceInterval = null; }
-  if (currentRoom) { try { currentRoom.leave(); } catch (e) {} currentRoom = null; }
-  currentRoomId = null;
-  currentMe = null;
+  if (currentTracker) { currentTracker.close(); currentTracker = null; }
 };
 
 const onParticipants = (roomId, cb) => {
@@ -172,12 +154,12 @@ const onParticipants = (roomId, cb) => {
 };
 
 const sendRoomMessage = async (roomId, payload) => {
-  if (currentRoom) { try { currentRoom.send({ type: 'chat', ...payload }); } catch (e) {} }
+  if (currentTracker) { try { currentTracker.sendMessage(payload); } catch (e) {} }
   localBus.emit('message:' + roomId, payload);
 };
 const onRoomMessages = (roomId, cb) => localBus.on('message:' + roomId, cb);
 const sendSignal = (roomId, from, payload) => {
-  if (currentRoom) { try { currentRoom.send({ type: 'signal', ...payload, from }); } catch (e) {} }
+  if (currentTracker) { try { currentTracker.sendSignal({ ...payload, from }); } catch (e) {} }
 };
 const onSignal = (roomId, userId, cb) => localBus.on('signal:' + roomId, cb);
 const clearSignals = async () => {};
@@ -185,7 +167,7 @@ const clearSignals = async () => {};
 const sendPrivateMessage = async (from, to, payload) => {
   const key = [from, to].sort().join(':');
   const msg = { ...payload, senderId: from, targetId: to, id: genId(), timestamp: Date.now() };
-  if (currentRoom) { try { currentRoom.send({ type: 'private', ...msg }); } catch (e) {} }
+  if (currentTracker) { try { currentTracker.sendMessage({ type: 'private', ...msg }); } catch (e) {} }
   localBus.emit('private:' + key, msg);
 };
 const onPrivateMessages = (a, b, cb) => {
