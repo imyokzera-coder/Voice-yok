@@ -1,8 +1,8 @@
 const TRACKERS = [
   'wss://tracker.openwebtorrent.com',
-  'wss://tracker.btorrent.xyz',
-  'wss://tracker.fastcast.nz',
   'wss://tracker.webtorrent.dev',
+  'wss://open.ftorrent.com',
+  'wss://tracker.files.fm:7073/announce',
 ];
 
 class TrackerConnection {
