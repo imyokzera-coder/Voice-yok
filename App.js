@@ -6,7 +6,7 @@ import { RTCPeerConnection, mediaDevices, RTCIceCandidate, RTCSessionDescription
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { BlurView } from 'expo-blur';
-import { TrackerSignal } from './src/signal/trackerSignal';
+import { WsSignal } from './src/signal/wsSignal';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -100,7 +100,7 @@ const updateUser = (code, data) => registerUser(code, data);
 const getUser = async (code) => localBus.users.get(code) || null;
 const onUser = (code, cb) => { cb(localBus.users.get(code)); return localBus.on('user:' + code, cb); };
 
-// ===== TRACKER SIGNALING =====
+// ===== WS SIGNALING (свой Cloudflare Worker) =====
 let currentTracker = null;
 let presenceInterval = null;
 
@@ -117,7 +117,7 @@ const sendPresence = (roomId, me) => {
 };
 
 const fbCreateRoom = async (roomId, title, user) => {
-  currentTracker = new TrackerSignal(roomId, user.id);
+  currentTracker = new WsSignal(roomId, user.id);
   await currentTracker.start();
   const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
   currentTracker.on('signal', (sig) => {
