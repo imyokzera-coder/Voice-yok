@@ -18,10 +18,11 @@
     "react-native": "0.74.5",
     "react-native-animatable": "^1.4.0",
     "react-native-webrtc": "^124.0.4",
-    "trystero": "^0.27.0"
+    "trystero": "^0.21.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.20.0"
+    "@babel/core": "^7.20.0",
+    "babel-preset-expo": "^58.0.32"
   },
   "scripts": {
     "start": "expo start",
