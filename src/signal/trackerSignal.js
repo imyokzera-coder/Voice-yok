@@ -1,4 +1,3 @@
-// src/signal/trackerSignal.js
 const TRACKERS = [
   'wss://tracker.openwebtorrent.com',
   'wss://tracker.btorrent.xyz',
