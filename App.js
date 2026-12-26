@@ -102,11 +102,6 @@ const onUser = (code, cb) => { cb(localBus.users.get(code)); return localBus.on(
 
 let currentTracker = null;
 
-const fbCreateRoom = async (roomId, title, user) => {
-
-  // ===== PRESENCE / PARTICIPANTS =====
-
-// Отправка своего presence (повторяем при старте и периодически)
 const sendPresence = (roomId, me) => {
   if (currentTracker) currentTracker.sendMessage({ type: 'presence', ...me });
 };
@@ -124,11 +119,8 @@ const fbCreateRoom = async (roomId, title, user) => {
     }
   });
   registerUser(user.id, user);
-  // добавь себя
   localBus.emit('participants:' + roomId, me);
-  // отправь presence другим
   sendPresence(roomId, me);
-  // повторяем presence каждые 5 сек, чтобы новые участники увидели тебя
   const iv = setInterval(() => sendPresence(roomId, me), 5000);
   localBus.roomPresenceInterval = iv;
 };
@@ -158,7 +150,6 @@ const fbLeaveRoom = async () => {
   if (currentTracker) { currentTracker.close(); currentTracker = null; }
 };
 
-// Подписка на участников: слушаем presence-события
 const onParticipants = (roomId, cb) => {
   const seen = new Map();
   const unsub = localBus.on('participants:' + roomId, (p) => {
@@ -166,7 +157,6 @@ const onParticipants = (roomId, cb) => {
     seen.set(p.peerId, { peerId: p.peerId, name: p.name || 'Peer', callsign: p.callsign || '', avatar: p.avatar || null });
     cb(Array.from(seen.values()));
   });
-  // если уже есть — сразу отдадим
   cb(Array.from(seen.values()));
   return unsub;
 };
