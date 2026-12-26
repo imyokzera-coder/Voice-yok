@@ -29,7 +29,6 @@
       },
       "package": "com.imykzera.voiceyok",
       "usesCleartextTraffic": true,
-      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -54,7 +53,6 @@
       }
     },
     "plugins": [
-      "@react-native-firebase/app",
       [
         "expo-av",
         {
