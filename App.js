@@ -6,7 +6,7 @@ import { RTCPeerConnection, mediaDevices, RTCIceCandidate, RTCSessionDescription
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { BlurView } from 'expo-blur';
-import { TrackerSignal } from './src/signal/trackerSignal';
+import { joinRoom } from 'trystero';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -100,80 +100,92 @@ const updateUser = (code, data) => registerUser(code, data);
 const getUser = async (code) => localBus.users.get(code) || null;
 const onUser = (code, cb) => { cb(localBus.users.get(code)); return localBus.on('user:' + code, cb); };
 
-let currentTracker = null;
+// ===== TRYSTERO SIGNALING =====
+let currentRoom = null;
+let currentRoomId = null;
+let currentMe = null;
+let presenceInterval = null;
 
-const sendPresence = (roomId, me) => {
-  if (currentTracker) currentTracker.sendMessage({ type: 'presence', ...me });
+const sendPresence = (me) => {
+  if (currentRoom) {
+    try { currentRoom.send({ type: 'presence', ...me }); } catch (e) {}
+  }
 };
 
 const fbCreateRoom = async (roomId, title, user) => {
-  currentTracker = new TrackerSignal(roomId, user.id);
-  await currentTracker.start();
-  const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
-  currentTracker.on('signal', (sig) => localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id }));
-  currentTracker.on('message', (msg) => {
-    if (msg && msg.type === 'presence') {
-      localBus.emit('participants:' + roomId, msg);
+  currentRoomId = roomId;
+  currentMe = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar || null };
+  const config = {
+    appId: 'voiceyok',
+    rtcPolyfill: RTCPeerConnection,
+    iceServers: DEFAULT_ICE_SERVERS,
+  };
+  currentRoom = joinRoom(config, roomId);
+
+  currentRoom.onPeerJoin((peerId) => {
+    localBus.emit('participants:' + roomId, { peerId, name: 'Peer', callsign: '', avatar: null });
+    sendPresence(currentMe);
+  });
+  currentRoom.onPeerLeave((peerId) => {
+    localBus.emit('participantLeave:' + roomId, peerId);
+  });
+  currentRoom.onMessage((data, peerId) => {
+    if (data && data.type === 'presence') {
+      localBus.emit('participants:' + roomId, { ...data, peerId: data.peerId || peerId });
+    } else if (data && data.type === 'signal') {
+      localBus.emit('signal:' + roomId, { ...data, from: peerId });
     } else {
-      localBus.emit('message:' + roomId, msg);
+      localBus.emit('message:' + roomId, data);
     }
   });
+
   registerUser(user.id, user);
-  localBus.emit('participants:' + roomId, me);
-  sendPresence(roomId, me);
-  const iv = setInterval(() => sendPresence(roomId, me), 5000);
-  localBus.roomPresenceInterval = iv;
+  localBus.emit('participants:' + roomId, currentMe);
+  sendPresence(currentMe);
+  presenceInterval = setInterval(() => sendPresence(currentMe), 5000);
 };
 
 const fbJoinRoom = async (roomId, user) => {
-  currentTracker = new TrackerSignal(roomId, user.id);
-  await currentTracker.start();
-  const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
-  currentTracker.on('signal', (sig) => localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id }));
-  currentTracker.on('message', (msg) => {
-    if (msg && msg.type === 'presence') {
-      localBus.emit('participants:' + roomId, msg);
-    } else {
-      localBus.emit('message:' + roomId, msg);
-    }
-  });
-  registerUser(user.id, user);
-  localBus.emit('participants:' + roomId, me);
-  sendPresence(roomId, me);
-  const iv = setInterval(() => sendPresence(roomId, me), 5000);
-  localBus.roomPresenceInterval = iv;
+  await fbCreateRoom(roomId, roomId, user);
   return { roomName: roomId };
 };
 
 const fbLeaveRoom = async () => {
-  if (localBus.roomPresenceInterval) { clearInterval(localBus.roomPresenceInterval); localBus.roomPresenceInterval = null; }
-  if (currentTracker) { currentTracker.close(); currentTracker = null; }
+  if (presenceInterval) { clearInterval(presenceInterval); presenceInterval = null; }
+  if (currentRoom) { try { currentRoom.leave(); } catch (e) {} currentRoom = null; }
+  currentRoomId = null;
+  currentMe = null;
 };
 
 const onParticipants = (roomId, cb) => {
   const seen = new Map();
-  cb(Array.from(seen.values()));
-  const unsub = localBus.on('participants:' + roomId, (p) => {
+  const unsub1 = localBus.on('participants:' + roomId, (p) => {
     if (!p || !p.peerId) return;
     seen.set(p.peerId, { peerId: p.peerId, name: p.name || 'Peer', callsign: p.callsign || '', avatar: p.avatar || null });
     cb(Array.from(seen.values()));
   });
-  return unsub;
+  const unsub2 = localBus.on('participantLeave:' + roomId, (peerId) => {
+    seen.delete(peerId);
+    cb(Array.from(seen.values()));
+  });
+  return () => { unsub1(); unsub2(); };
 };
 
 const sendRoomMessage = async (roomId, payload) => {
-  if (currentTracker) currentTracker.sendMessage(payload);
+  if (currentRoom) { try { currentRoom.send({ type: 'chat', ...payload }); } catch (e) {} }
   localBus.emit('message:' + roomId, payload);
 };
 const onRoomMessages = (roomId, cb) => localBus.on('message:' + roomId, cb);
-const sendSignal = (roomId, from, payload) => { if (currentTracker) currentTracker.sendSignal({ ...payload, from }); };
+const sendSignal = (roomId, from, payload) => {
+  if (currentRoom) { try { currentRoom.send({ type: 'signal', ...payload, from }); } catch (e) {} }
+};
 const onSignal = (roomId, userId, cb) => localBus.on('signal:' + roomId, cb);
 const clearSignals = async () => {};
 
 const sendPrivateMessage = async (from, to, payload) => {
   const key = [from, to].sort().join(':');
   const msg = { ...payload, senderId: from, targetId: to, id: genId(), timestamp: Date.now() };
-  if (currentTracker) currentTracker.sendMessage({ type: 'private', ...msg });
+  if (currentRoom) { try { currentRoom.send({ type: 'private', ...msg }); } catch (e) {} }
   localBus.emit('private:' + key, msg);
 };
 const onPrivateMessages = (a, b, cb) => {
@@ -292,7 +304,7 @@ export default function App() {
 
   const cleanupRoom = async () => {
     cleanupRoomListeners();
-    if (roomCode && userCode) { try { await fbLeaveRoom(roomCode, userCode); await clearSignals(roomCode, userCode); } catch (e) { } }
+    if (roomCode && userCode) { try { await fbLeaveRoom(); await clearSignals(); } catch (e) { } }
     if (peerConnection.current) { try { peerConnection.current.close(); } catch (e) { } peerConnection.current = null; }
     if (localStreamRef.current) { try { localStreamRef.current.getTracks().forEach(x => x.stop()); } catch (e) { } localStreamRef.current = null; }
     if (remoteStreamRef.current) { try { remoteStreamRef.current.getTracks().forEach(x => x.stop()); } catch (e) { } remoteStreamRef.current = null; }
@@ -349,7 +361,7 @@ export default function App() {
     if (!title) return Alert.alert(t.enterId);
     playClick();
     const roomId = genRoomId();
-    const user = { id: userCode, name, callsign: myLocalIp };
+    const user = { id: userCode, name, callsign: myLocalIp, avatar };
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
@@ -376,7 +388,7 @@ export default function App() {
     const code = joinRoomCode.trim().toUpperCase();
     if (!code) return Alert.alert(t.enterId);
     playClick();
-    const user = { id: userCode, name, callsign: myLocalIp };
+    const user = { id: userCode, name, callsign: myLocalIp, avatar };
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
@@ -415,7 +427,7 @@ export default function App() {
     const text = roomChatInput.trim();
     setRoomChatInput('');
     try {
-      await sendRoomMessage(roomCode, { peerId: userCode, name, text });
+      await sendRoomMessage(roomCode, { peerId: userCode, name, text, timestamp: Date.now() });
     } catch (e) { Alert.alert('Ошибка отправки'); }
   };
 
@@ -575,7 +587,7 @@ export default function App() {
     setMsg('');
     const isUnknown = !isContact(activeChat.code) && !blocked.includes(activeChat.code);
     const finalText = isUnknown ? REQUEST_PREFIX + text : text;
-    try { await sendPrivateMessage(userCode, activeChat.code, { name, text: finalText, isVoice: false }); } catch (e) { Alert.alert('Ошибка'); }
+    try { await sendPrivateMessage(userCode, activeChat.code, { name, text: finalText, isVoice: false, timestamp: Date.now() }); } catch (e) { Alert.alert('Ошибка'); }
     if (isUnknown) showConnectionToast(t.requestSent);
   };
 
