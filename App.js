@@ -87,7 +87,7 @@ const Slider = ({ value, onChange, min=0, max=1, step=0, label, color, textColor
   );
 };
 
-// ===== ЛОКАЛЬНАЯ ШИНА (замена Firebase) =====
+// ===== ЛОКАЛЬНАЯ ШИНА =====
 const genId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const localBus = {
   users: new Map(),
@@ -106,7 +106,13 @@ let presenceInterval = null;
 
 const sendPresence = (roomId, me) => {
   if (currentTracker) {
-    try { currentTracker.sendSignal({ type: 'presence', ...me }); } catch (e) {}
+    try {
+      // маскируем presence под offer, чтобы трекер пропустил
+      currentTracker.sendSignal({
+        type: 'offer',
+        signal: { type: 'presence', ...me },
+      });
+    } catch (e) {}
   }
 };
 
@@ -115,8 +121,8 @@ const fbCreateRoom = async (roomId, title, user) => {
   await currentTracker.start();
   const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
   currentTracker.on('signal', (sig) => {
-    if (sig && sig.type === 'presence') {
-      localBus.emit('participants:' + roomId, { ...sig, peerId: sig.peerId || sig.from });
+    if (sig && sig.signal && sig.signal.type === 'presence') {
+      localBus.emit('participants:' + roomId, { ...sig.signal, peerId: sig.signal.peerId || sig.from });
     } else {
       localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id });
     }
@@ -321,6 +327,14 @@ export default function App() {
 
     unsubSignal.current = onSignal(roomId, userCode, async (sig) => {
       try {
+        if (sig.signal && sig.signal.type === 'presence') {
+          const p = sig.signal;
+          setRoomParticipants(prev => {
+            const others = prev.filter(x => x.peerId !== p.peerId && x.peerId !== userCode);
+            return [{ peerId: userCode, name, callsign: myLocalIp, avatar }, ...others, p];
+          });
+          return;
+        }
         if (!peerConnection.current) return;
         if (sig.type === 'offer') {
           await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
