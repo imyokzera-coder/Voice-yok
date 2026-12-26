@@ -2,7 +2,6 @@ const TRACKERS = [
   'wss://tracker.openwebtorrent.com',
   'wss://tracker.webtorrent.dev',
   'wss://open.ftorrent.com',
-  'wss://tracker.files.fm:7073/announce',
 ];
 
 class TrackerConnection {
@@ -11,16 +10,12 @@ class TrackerConnection {
     this.roomId = roomId;
     this.peerId = peerId;
     this.ws = null;
-    this.handlers = { signal: [], peers: [], message: [] };
+    this.handlers = { signal: [], message: [] };
   }
-
   connect() {
     return new Promise((resolve, reject) => {
-      try {
-        this.ws = new WebSocket(this.url);
-      } catch (e) { reject(e); return; }
+      try { this.ws = new WebSocket(this.url); } catch (e) { reject(e); return; }
       const timer = setTimeout(() => reject(new Error('timeout')), 6000);
-
       this.ws.onopen = () => {
         clearTimeout(timer);
         this.ws.send(JSON.stringify({
@@ -35,26 +30,13 @@ class TrackerConnection {
       this.ws.onerror = (e) => { clearTimeout(timer); reject(e); };
       this.ws.onmessage = (ev) => {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.action === 'announce' && Array.isArray(m.peers)) {
-          this.handlers.peers.forEach(fn => fn(m.peers));
-        }
-        if (m.action === 'signal') {
-          this.handlers.signal.forEach(fn => fn(m.signal));
-        }
-        if (m.action === 'message') {
-          this.handlers.message.forEach(fn => fn(m.message));
-        }
+        if (m.action === 'signal') this.handlers.signal.forEach(fn => fn(m.signal));
+        if (m.action === 'message') this.handlers.message.forEach(fn => fn(m.message));
       };
     });
   }
-
-  send(obj) {
-    if (this.ws && this.ws.readyState === 1) {
-      this.ws.send(JSON.stringify(obj));
-    }
-  }
-
-  on(event, fn) { this.handlers[event].push(fn); }
+  send(obj) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
+  on(ev, fn) { this.handlers[ev].push(fn); }
   close() { try { this.ws && this.ws.close(); } catch {} }
 }
 
@@ -63,16 +45,14 @@ export class TrackerSignal {
     this.roomId = roomId;
     this.peerId = peerId;
     this.conns = [];
-    this.handlers = { signal: [], peers: [], message: [] };
+    this.handlers = { signal: [], message: [] };
   }
-
   async start() {
     for (const url of TRACKERS) {
       try {
         const c = new TrackerConnection(url, this.roomId, this.peerId);
         await c.connect();
         c.on('signal', (s) => this.handlers.signal.forEach(fn => fn(s)));
-        c.on('peers', (p) => this.handlers.peers.forEach(fn => fn(p)));
         c.on('message', (m) => this.handlers.message.forEach(fn => fn(m)));
         this.conns.push(c);
         console.log('[Tracker] connected:', url);
@@ -83,7 +63,6 @@ export class TrackerSignal {
     }
     throw new Error('Все трекеры недоступны');
   }
-
   sendSignal(signal) {
     this.conns.forEach(c => c.send({
       action: 'signal',
@@ -92,7 +71,6 @@ export class TrackerSignal {
       signal,
     }));
   }
-
   sendMessage(message) {
     this.conns.forEach(c => c.send({
       action: 'message',
@@ -101,7 +79,6 @@ export class TrackerSignal {
       message,
     }));
   }
-
-  on(event, fn) { this.handlers[event].push(fn); }
+  on(ev, fn) { this.handlers[ev].push(fn); }
   close() { this.conns.forEach(c => c.close()); this.conns = []; }
 }
