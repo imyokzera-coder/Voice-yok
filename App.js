@@ -76,7 +76,7 @@ const LANG = {
     startChat: 'Начните переписку', now: 'сейчас', requestSent: 'Запрос отправлен',
     micOn: 'Мик вкл', micOff: 'Мик выкл',
     meshNote: 'Внешний mesh (EasyTier / ZeroTier) остаётся отдельным переключателем для игры',
-    you: 'ВЫ',
+    you: 'ВЫ', connected: 'Подключено',
   },
   en: {
     settings: 'Settings', design: 'STYLE', designDesc: 'Tune the accent',
@@ -104,7 +104,7 @@ const LANG = {
     startChat: 'Start chat', now: 'now', requestSent: 'Request sent',
     micOn: 'Mic on', micOff: 'Mic off',
     meshNote: 'External mesh (EasyTier / ZeroTier) stays separate for game traffic',
-    you: 'YOU',
+    you: 'YOU', connected: 'Connected',
   },
 };
 
@@ -433,6 +433,16 @@ export default function App() {
     });
   }, []);
 
+  const saveThemeExplicit = useCallback(async () => {
+    playClick();
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.theme, JSON.stringify(normalizeTheme(theme)));
+      showConnectionToast(t.save);
+    } catch (e) {
+      showConnectionToast('Ошибка', 'error');
+    }
+  }, [theme, t.save]);
+
   useEffect(() => {
     isMounted.current = true;
     return () => { isMounted.current = false; };
@@ -644,7 +654,7 @@ export default function App() {
     if (!title) return Alert.alert(t.enterId);
     playClick();
     const roomId = genRoomId();
-    const user = { id: userCode, name, callsign: myLocalIp };
+    const user = { id: userCode, name, avatar, callsign: myLocalIp };
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
@@ -672,7 +682,7 @@ export default function App() {
     const code = joinRoomCode.trim().toUpperCase();
     if (!code) return Alert.alert(t.enterId);
     playClick();
-    const user = { id: userCode, name, callsign: myLocalIp };
+    const user = { id: userCode, name, avatar, callsign: myLocalIp };
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
@@ -905,7 +915,14 @@ export default function App() {
           <MaterialCommunityIcons name="skull" size={68} color={colors.green} />
           <Text style={styles.logoBig}>voice yok</Text>
           <Text style={styles.mutedCenter}>Придумай ник — его увидят в комнатах</Text>
-          <TextInput style={styles.flatInput} placeholder="Твой ник" placeholderTextColor={colors.muted} value={newNameInput} onChangeText={setNewNameInput} maxLength={20} />
+          <TextInput
+            style={styles.onboardingInput}
+            placeholder="Твой ник"
+            placeholderTextColor="#b6b8c2"
+            value={newNameInput}
+            onChangeText={setNewNameInput}
+            maxLength={20}
+          />
           <ActionButton
             wrapperStyle={{ width: '100%' }}
             style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]}
@@ -981,9 +998,14 @@ export default function App() {
               <Slider label={t.hue} value={theme.h} min={0} max={360} step={1} onChange={(v) => updateTheme({ h: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
               <Slider label={t.sat} value={theme.s} min={0} max={1} onChange={(v) => updateTheme({ s: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
               <Slider label={t.bright} value={theme.l} min={0.25} max={0.8} onChange={(v) => updateTheme({ l: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
-              <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.card2 }]} onPress={() => updateTheme(DEFAULT_THEME)}>
-                <Text style={styles.primaryBtnText}>{t.reset}</Text>
-              </ActionButton>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.card2 }]} onPress={() => updateTheme(DEFAULT_THEME)}>
+                  <Text style={styles.primaryBtnText}>{t.reset}</Text>
+                </ActionButton>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={saveThemeExplicit}>
+                  <Text style={styles.primaryBtnText}>{t.save}</Text>
+                </ActionButton>
+              </View>
             </View>
           </SurfaceCard>
 
@@ -1192,18 +1214,38 @@ export default function App() {
           {participantsExpanded && roomParticipants.map((p, idx) => {
             const isMe = p.peerId === userCode;
             const ip = p.callsign || myLocalIp;
+            const pAvatar = isMe ? avatar : p.avatar;
             return (
-              <SurfaceCard key={p.peerId + idx} glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
-                <View style={styles.rowItem}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{p.name} {isMe ? `(${t.you})` : ''}</Text>
-                    <Text style={styles.rowSub}>{ip}</Text>
+              <View key={p.peerId + idx} style={[styles.participantCard, { borderColor: isMe ? colors.primary : colors.border }]}>
+                <View style={styles.participantTop}>
+                  <View style={styles.participantAvatarWrap}>
+                    <View style={[styles.participantAvatar, { backgroundColor: colors.primary }]}>
+                      {pAvatar ? (
+                        <Image source={{ uri: pAvatar }} style={styles.fillImg} />
+                      ) : (
+                        <Text style={styles.participantAvatarLetter}>{(p.name || '?')[0].toUpperCase()}</Text>
+                      )}
+                    </View>
+                    <View style={[styles.onlineDot, { backgroundColor: colors.green }]} />
                   </View>
-                  <TouchableOpacity style={styles.ipChip} onPress={() => copyToClipboard(ip)}>
-                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{ip}</Text>
-                  </TouchableOpacity>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.participantName} numberOfLines={1}>{p.name}</Text>
+                    <Text style={[styles.participantStatus, { color: colors.green }]}>• {t.connected}</Text>
+                  </View>
                 </View>
-              </SurfaceCard>
+                <View style={styles.participantDivider} />
+                <View style={styles.participantBottom}>
+                  <TouchableOpacity style={[styles.ipPillBtn, { backgroundColor: colors.green }]} onPress={() => copyToClipboard(ip)}>
+                    <Text style={styles.ipPillText}>{ip}</Text>
+                    <Ionicons name="copy-outline" size={15} color="#fff" />
+                  </TouchableOpacity>
+                  {isMe && (
+                    <View style={[styles.youBadge, { backgroundColor: colors.primary }]}>
+                      <Text style={styles.youBadgeText}>{t.you}</Text>
+                    </View>
+                  )}
+                </View>
+              </View>
             );
           })}
         </ScrollView>
@@ -1220,8 +1262,15 @@ export default function App() {
               </View>
             )}
           />
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-            <TextInput style={styles.chatInput} placeholder={t.typeMsg} placeholderTextColor={colors.muted} value={roomChatInput} onChangeText={setRoomChatInput} onSubmitEditing={sendRoomChatMessage} />
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+            <TextInput
+              style={[styles.chatInput, { backgroundColor: colors.card2 }]}
+              placeholder={t.typeMsg}
+              placeholderTextColor={colors.muted}
+              value={roomChatInput}
+              onChangeText={setRoomChatInput}
+              onSubmitEditing={sendRoomChatMessage}
+            />
             <ActionButton style={{ width: 44, height: 44, borderRadius: 22, paddingHorizontal: 0, backgroundColor: roomChatInput.trim() ? colors.primary : colors.card2 }} onPress={sendRoomChatMessage}>
               <Ionicons name="send" size={18} color="#fff" />
             </ActionButton>
@@ -1280,10 +1329,12 @@ export default function App() {
                 )}
                 <Text style={styles.friendName} numberOfLines={1}>{name || 'User'}</Text>
               </View>
-              <TouchableOpacity style={[styles.addFriendBtn, { borderColor: colors.primary }]} onPress={() => { playClick(); setTab('chat'); }}>
-                <Ionicons name="add" size={22} color={colors.primary} />
-                <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 12 }}>Add</Text>
-              </TouchableOpacity>
+              <View style={styles.friendCard}>
+                <TouchableOpacity style={[styles.addFriendCircle, { borderColor: colors.primary }]} onPress={() => { playClick(); setTab('chat'); }}>
+                  <Ionicons name="add" size={22} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 11 }}>Add</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             <View style={styles.sectionRow}>
@@ -1566,7 +1617,7 @@ function makeStyles(c) {
     friendAvatar: { width: 64, height: 64, borderRadius: 32 },
     placeholderAvatar: { backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
     friendName: { color: c.text, fontSize: 12, marginTop: 6, textAlign: 'center' },
-    addFriendBtn: { width: 74, height: 74, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface },
+    addFriendCircle: { width: 64, height: 64, borderRadius: 32, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface },
     roomIconBox: { width: 42, height: 42, borderRadius: 12, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' },
     flatGroup: { backgroundColor: c.surface, borderRadius: 20 },
     rowItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, gap: 12 },
@@ -1574,6 +1625,7 @@ function makeStyles(c) {
     rowSub: { color: c.muted, fontSize: 12, marginTop: 2 },
     divider: { height: 1, backgroundColor: c.border, marginHorizontal: 14 },
     flatInput: { backgroundColor: c.bg, borderRadius: 14, borderWidth: 1, borderColor: c.border, paddingHorizontal: 14, paddingVertical: 11, color: c.text, fontSize: 14, width: '100%' },
+    onboardingInput: { backgroundColor: c.card2, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.22)', paddingHorizontal: 16, paddingVertical: 13, color: c.text, fontSize: 15, width: '100%' },
     primaryBtn: { minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
     primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 14, textAlign: 'center' },
     sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -1602,7 +1654,20 @@ function makeStyles(c) {
     roomHeader: { flexDirection: 'row', alignItems: 'center', padding: 14, borderBottomWidth: 1, borderBottomColor: c.border },
     roomTitle: { color: c.text, fontSize: 18, fontWeight: '700' },
     expandRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-    ipChip: { backgroundColor: c.green, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+    participantCard: { backgroundColor: c.surface, borderRadius: 22, borderWidth: 1.5, padding: 16, gap: 12 },
+    participantTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    participantAvatarWrap: { width: 56, height: 56, position: 'relative' },
+    participantAvatar: { width: 56, height: 56, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+    participantAvatarLetter: { color: '#fff', fontSize: 22, fontWeight: '800' },
+    onlineDot: { position: 'absolute', right: -2, bottom: -2, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.surface },
+    participantName: { color: c.text, fontSize: 17, fontWeight: '700' },
+    participantStatus: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+    participantDivider: { height: 1, backgroundColor: c.border },
+    participantBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    ipPillBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 },
+    ipPillText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+    youBadge: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+    youBadgeText: { color: '#fff', fontWeight: '800', fontSize: 12 },
     roomChatBox: { padding: 12, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface },
     chatHeader: { flexDirection: 'row', alignItems: 'center', padding: 10, gap: 8, borderBottomWidth: 1, borderBottomColor: c.border },
     smallAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: c.card2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
