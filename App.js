@@ -103,12 +103,13 @@ const onUser = (code, cb) => { cb(localBus.users.get(code)); return localBus.on(
 // ===== WS SIGNALING (свой Cloudflare Worker) =====
 let currentTracker = null;
 let presenceInterval = null;
+let currentRoomMeta = null;
 
 const sendPresence = (roomId, me) => {
   if (currentTracker) {
     try {
       currentTracker.sendSignal({
-        type: 'offer',
+        type: 'presence',
         from: me.peerId,
         signal: { type: 'presence', ...me },
       });
@@ -117,9 +118,32 @@ const sendPresence = (roomId, me) => {
 };
 
 const fbCreateRoom = async (roomId, title, user) => {
-  currentTracker = new WsSignal(roomId, user.id);
-  await currentTracker.start();
+  if (currentTracker) { try { currentTracker.close(); } catch (e) {} currentTracker = null; }
   const me = { peerId: user.id, name: user.name, callsign: user.callsign, avatar: user.avatar };
+  currentRoomMeta = { roomId, me };
+  currentTracker = new WsSignal(roomId, user.id, me);
+
+  currentTracker.on('status', (st) => {
+    localBus.emit('wsStatus:' + roomId, st);
+  });
+
+  currentTracker.on('peer-join', (ev) => {
+    if (ev.meta && ev.peerId) {
+      localBus.emit('participants:' + roomId, { peerId: ev.peerId, ...ev.meta });
+    }
+    sendPresence(roomId, me);
+  });
+
+  currentTracker.on('peer-leave', (ev) => {
+    if (ev.peerId) localBus.emit('participantLeave:' + roomId, ev.peerId);
+  });
+
+  currentTracker.on('peers', (list) => {
+    (list || []).forEach((p) => {
+      if (p && p.peerId) localBus.emit('participants:' + roomId, p);
+    });
+  });
+
   currentTracker.on('signal', (sig) => {
     if (sig && sig.signal && sig.signal.type === 'presence') {
       localBus.emit('participants:' + roomId, { ...sig.signal, peerId: sig.from || sig.signal.peerId });
@@ -127,7 +151,10 @@ const fbCreateRoom = async (roomId, title, user) => {
       localBus.emit('signal:' + roomId, { ...sig, from: sig.from || user.id });
     }
   });
+
   currentTracker.on('message', (msg) => localBus.emit('message:' + roomId, msg));
+
+  await currentTracker.start();
   registerUser(user.id, user);
   localBus.emit('participants:' + roomId, me);
   sendPresence(roomId, me);
@@ -143,6 +170,7 @@ const fbJoinRoom = async (roomId, user) => {
 const fbLeaveRoom = async () => {
   if (presenceInterval) { clearInterval(presenceInterval); presenceInterval = null; }
   if (currentTracker) { currentTracker.close(); currentTracker = null; }
+  currentRoomMeta = null;
 };
 
 const onParticipants = (roomId, cb) => {
@@ -160,8 +188,9 @@ const onParticipants = (roomId, cb) => {
 };
 
 const sendRoomMessage = async (roomId, payload) => {
-  if (currentTracker) { try { currentTracker.sendMessage(payload); } catch (e) {} }
-  localBus.emit('message:' + roomId, payload);
+  const full = { id: payload.id || genId(), ...payload };
+  if (currentTracker) { try { currentTracker.sendMessage(full); } catch (e) {} }
+  localBus.emit('message:' + roomId, full);
 };
 const onRoomMessages = (roomId, cb) => localBus.on('message:' + roomId, cb);
 const sendSignal = (roomId, from, payload) => {
@@ -198,6 +227,7 @@ export default function App() {
   const [lobbies, setLobbies] = useState([]);
   const [roomCode, setRoomCode] = useState('');
   const [roomName, setRoomName] = useState('');
+  const [wsStatus, setWsStatus] = useState('idle');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newRoomName, setNewRoomName] = useState('');
   const [showJoinModal, setShowJoinModal] = useState(false);
@@ -249,6 +279,7 @@ export default function App() {
   const unsubParticipants = useRef(null);
   const unsubMessages = useRef(null);
   const unsubSignal = useRef(null);
+  const unsubStatus = useRef(null);
   const unsubPeer = useRef(null);
   const unsubPriv = useRef(null);
   const clickPlayer = useAudioPlayer();
@@ -288,6 +319,7 @@ export default function App() {
     if (unsubParticipants.current) { try { unsubParticipants.current(); } catch (e) { } unsubParticipants.current = null; }
     if (unsubMessages.current) { try { unsubMessages.current(); } catch (e) { } unsubMessages.current = null; }
     if (unsubSignal.current) { try { unsubSignal.current(); } catch (e) { } unsubSignal.current = null; }
+    if (unsubStatus.current) { try { unsubStatus.current(); } catch (e) { } unsubStatus.current = null; }
   };
 
   const cleanupRoom = async () => {
@@ -296,7 +328,7 @@ export default function App() {
     if (peerConnection.current) { try { peerConnection.current.close(); } catch (e) { } peerConnection.current = null; }
     if (localStreamRef.current) { try { localStreamRef.current.getTracks().forEach(x => x.stop()); } catch (e) { } localStreamRef.current = null; }
     if (remoteStreamRef.current) { try { remoteStreamRef.current.getTracks().forEach(x => x.stop()); } catch (e) { } remoteStreamRef.current = null; }
-    setRoomParticipants([]); setRoomChatMessages([]); setIsInRoom(false); setIsInCall(false); setCallMinimized(false); setRoomCode(''); setRoomName(''); setRoomMinimized(false); setRemoteMicStates({});
+    setRoomParticipants([]); setRoomChatMessages([]); setIsInRoom(false); setIsInCall(false); setCallMinimized(false); setRoomCode(''); setRoomName(''); setRoomMinimized(false); setRemoteMicStates({}); setWsStatus('idle');
   };
 
   const startRoomListeners = async (roomId) => {
@@ -310,18 +342,40 @@ export default function App() {
       }
     } catch (e) { }
 
+    unsubStatus.current = localBus.on('wsStatus:' + roomId, (st) => {
+      if (!isMounted.current || !st) return;
+      const label = st.code ? `${st.state}:${st.code}` : st.state;
+      setWsStatus(label);
+      if (st.state === 'timeout' || st.state === 'error') {
+        showConnectionToast(`WS ${label}`, 'error');
+      }
+    });
+
     setRoomParticipants([{ peerId: userCode, name, callsign: myLocalIp, avatar }]);
     unsubParticipants.current = onParticipants(roomId, (l) => {
       const others = (l || []).filter(p => p.peerId !== userCode);
       setRoomParticipants([{ peerId: userCode, name, callsign: myLocalIp, avatar }, ...others]);
     });
 
-    unsubMessages.current = onRoomMessages(roomId, (l) => {
-      setRoomChatMessages((l || []).map(m => ({
-        ...m,
-        isMe: m.peerId === userCode,
-        time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''
-      })));
+    unsubMessages.current = onRoomMessages(roomId, (m) => {
+      if (!m) return;
+      const list = Array.isArray(m) ? m : [m];
+      setRoomChatMessages((prev) => {
+        const seen = new Set(prev.map(x => x.id));
+        const next = [...prev];
+        for (const item of list) {
+          const id = item.id || `${item.peerId}-${item.timestamp}-${item.text}`;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          next.push({
+            ...item,
+            id,
+            isMe: item.peerId === userCode,
+            time: item.timestamp ? new Date(item.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''
+          });
+        }
+        return next;
+      });
       setTimeout(() => safeScrollToEnd(roomChatFlatListRef), 100);
     });
 
@@ -423,7 +477,7 @@ export default function App() {
     const text = roomChatInput.trim();
     setRoomChatInput('');
     try {
-      await sendRoomMessage(roomCode, { peerId: userCode, name, text, timestamp: Date.now() });
+      await sendRoomMessage(roomCode, { id: genId(), peerId: userCode, name, text, timestamp: Date.now() });
     } catch (e) { Alert.alert('Ошибка отправки'); }
   };
 
@@ -495,17 +549,18 @@ export default function App() {
       clearInterval(chatVoiceTimer.current);
       await chatVoiceRecorder.stop();
       const d = chatVoiceDuration;
+      const uri = chatVoiceRecorder.uri;
       setChatVoiceRecording(false);
       setChatVoiceDuration(0);
       if (d < 1 || !activeChat) return;
-      const vm = { id: Date.now().toString(), text: `🎤 ${fmtTime(d)}`, sender: 'me', time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), isVoice: true, duration: d };
+      const vm = { id: Date.now().toString(), text: `🎤 ${fmtTime(d)}`, sender: 'me', time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), isVoice: true, duration: d, uri };
       try { await sendPrivateMessage(userCode, activeChat.code, { name, text: `🎤 ${fmtTime(d)}`, isVoice: true, duration: d }); } catch (e) { }
       const cm = privateMessages[activeChat.code] || [];
       savePrivateMessages({ ...privateMessages, [activeChat.code]: [...cm, vm] });
     } catch (e) { setChatVoiceRecording(false); }
   };
 
-  const playVoice = (uri) => { try { player.replace({ uri }); player.play(); } catch (e) { } };
+  const playVoice = (uri) => { if (!uri) return; try { player.replace({ uri }); player.play(); } catch (e) { } };
 
   const pickAvatar = async () => {
     playClick();
@@ -608,7 +663,7 @@ export default function App() {
       addContactByCode(id, info);
       openPrivateChat({ code: id, name: info.name, avatar: info.avatar });
     } else {
-      Alert.alert('Пользователь не найден');
+      Alert.alert('Пользователь не найден (доступен только в комнате или через общий сервер)');
     }
   };
 
@@ -662,8 +717,8 @@ export default function App() {
 
   const openCreateModal = () => { playClick(); setNewRoomName(''); setShowCreateModal(true); };
   const deleteLobby = async (id) => { playClick(); const u = lobbies.filter(l => l.id !== id); setLobbies(u); await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(u)); };
-  const onScrollRoom = (e) => { try { const { o, l } = e.nativeEvent; const atBottom = o.y + l.height >= l.contentSize.height - 20; setShowRoomScroll(!atBottom); } catch (e) { } };
-  const onScrollPriv = (e) => { try { const { o, l } = e.nativeEvent; const atBottom = o.y + l.height >= l.contentSize.height - 20; setShowPrivScroll(!atBottom); } catch (e) { } };
+  const onScrollRoom = (e) => { try { const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent; const atBottom = contentOffset.y + layoutMeasurement.height >= contentSize.height - 20; setShowRoomScroll(!atBottom); } catch (e) { } };
+  const onScrollPriv = (e) => { try { const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent; const atBottom = contentOffset.y + layoutMeasurement.height >= contentSize.height - 20; setShowPrivScroll(!atBottom); } catch (e) { } };
 
   const callPillEl = isInCall && callMinimized && !callPillHidden ? (
     <View style={[{ position: 'absolute', left: callPillPos.x, top: callPillPos.y, borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(20,20,26,0.92)', elevation: 10, zIndex: 50 }]} {...callPillPan.panHandlers}>
@@ -838,7 +893,7 @@ export default function App() {
       <SafeAreaView style={styles.container}>
         {connectionToast && <View style={[styles.connectionToast, { backgroundColor: connectionToast.type === 'success' ? colors.green : colors.red }]}><Ionicons name={connectionToast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" /><Text style={{ color: '#fff', fontWeight: '600', marginLeft: 8, flex: 1 }}>{connectionToast.message}</Text></View>}
         <View style={styles.roomHeader}>
-          <View style={{ flex: 1, marginRight: 10 }}><Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text><TouchableOpacity onPress={() => copyToClipboard(roomCode)}><Text style={styles.roomIdText}>ID: {roomCode} <Ionicons name="copy-outline" size={12} color={colors.muted} /></Text></TouchableOpacity></View>
+          <View style={{ flex: 1, marginRight: 10 }}><Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text><TouchableOpacity onPress={() => copyToClipboard(roomCode)}><Text style={styles.roomIdText}>ID: {roomCode} · WS: {wsStatus} <Ionicons name="copy-outline" size={12} color={colors.muted} /></Text></TouchableOpacity></View>
           <GlassButton icon glass={theme.glass} intensity={theme.blur} style={styles.minBtn} onPress={() => { setRoomMinimized(true); setScreen('main'); }}><Ionicons name="chevron-down" size={22} color={colors.text} /></GlassButton>
           <GlassButton glass={theme.glass} intensity={theme.blur} style={styles.exitBtn} onPress={leaveRoom}><Text style={{ color: '#fff', fontWeight: '600' }}>{t.leaveRoom}</Text></GlassButton>
         </View>
@@ -847,7 +902,7 @@ export default function App() {
             <View style={{ padding: 14 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}><Text style={{ color: colors.text, fontSize: 15, fontWeight: '700' }}>{t.participants}</Text><Text style={{ color: colors.muted, fontSize: 13 }}>{roomParticipants.length} / 15</Text></View>
-                <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>P2P Local</Text>
+                <Text style={{ color: wsStatus === 'connected' ? colors.green : colors.muted, fontSize: 12, fontWeight: '700' }}>WS: {wsStatus}</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <GlassButton glass={theme.glass} intensity={theme.blur} style={[styles.actionBtn, { backgroundColor: colors.greenSoft }]} onPress={() => { playClick(); setIsInCall(true); setCallMinimized(false); setCallPillHidden(false); setScreen('call'); }}><Ionicons name="call" size={14} color={colors.green} /><Text style={{ color: colors.green, fontWeight: '600', fontSize: 12 }}>{t.call}</Text></GlassButton>
