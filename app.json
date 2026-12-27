@@ -79,10 +79,10 @@
       "expo-asset",
       "expo-font"
     ],
-    "owner": "yokzeragds-team",
+    "owner": "yokzeras",
     "extra": {
       "eas": {
-        "projectId": "50b1ac5b-1ce3-428b-a307-174f80e0f588"
+        "projectId": "16d08254-9dfb-416f-9d68-1258e01b06e1"
       }
     }
   }
