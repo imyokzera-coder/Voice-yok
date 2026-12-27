@@ -6,7 +6,14 @@ export class WsSignal {
     this.peerId = peerId;
     this.meta = meta;
     this.ws = null;
-    this.handlers = { signal: [], message: [], status: [], peers: [] };
+    this.handlers = {
+      signal: [],
+      message: [],
+      status: [],
+      peers: [],
+      'peer-join': [],
+      'peer-leave': [],
+    };
     this.closed = false;
     this.reconnectAttempts = 0;
     this.reconnectTimer = null;
@@ -28,7 +35,10 @@ export class WsSignal {
   _connectOnce(isInitial) {
     return new Promise((resolve, reject) => {
       let settled = false;
-      this.emit('status', { state: isInitial ? 'connecting' : 'reconnecting', attempt: this.reconnectAttempts });
+      this.emit('status', {
+        state: isInitial ? 'connecting' : 'reconnecting',
+        attempt: this.reconnectAttempts,
+      });
 
       let ws;
       try {
@@ -99,6 +109,16 @@ export class WsSignal {
         let m;
         try { m = JSON.parse(ev.data); } catch { return; }
 
+        if (m.action === 'pong') return;
+
+        if (m.action === 'peer-join' && m.peerId) {
+          this.emit('peer-join', { peerId: m.peerId, meta: m.meta || null });
+          return;
+        }
+        if (m.action === 'peer-leave' && m.peerId) {
+          this.emit('peer-leave', { peerId: m.peerId });
+          return;
+        }
         if (m.action === 'peers' && Array.isArray(m.peers)) {
           this.emit('peers', m.peers);
           return;
@@ -127,7 +147,9 @@ export class WsSignal {
     this._stopPing();
     this.pingTimer = setInterval(() => {
       if (this.ws && this.ws.readyState === 1) {
-        try { this.ws.send(JSON.stringify({ action: 'ping', roomId: this.roomId, peerId: this.peerId })); } catch (_) {}
+        try {
+          this.ws.send(JSON.stringify({ action: 'ping', roomId: this.roomId, peerId: this.peerId }));
+        } catch (_) {}
       }
     }, 20000);
   }
