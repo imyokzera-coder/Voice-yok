@@ -42,7 +42,6 @@ const STORAGE_KEYS = {
   code: '@vy_code',
   name: '@vy_name',
   avatar: '@vy_avatar',
-  note: '@vy_note',
   contacts: '@vy_contacts',
   lobbies: '@vy_lobbies',
   language: '@vy_language',
@@ -76,7 +75,6 @@ const LANG = {
     block: 'Заблокировать', unblock: 'Разблокировать', blockErr: 'Пользователь заблокирован',
     startChat: 'Начните переписку', now: 'сейчас', requestSent: 'Запрос отправлен',
     micOn: 'Мик вкл', micOff: 'Мик выкл',
-    noteLabel: 'Заметка (видна только вам)', notePlaceholder: 'Напиши статус или сервер...',
     meshNote: 'Внешний mesh (EasyTier / ZeroTier) остаётся отдельным переключателем для игры',
     you: 'ВЫ',
   },
@@ -105,7 +103,6 @@ const LANG = {
     block: 'Block', unblock: 'Unblock', blockErr: 'User blocked',
     startChat: 'Start chat', now: 'now', requestSent: 'Request sent',
     micOn: 'Mic on', micOff: 'Mic off',
-    noteLabel: 'Note (visible only to you)', notePlaceholder: 'Write a note or server...',
     meshNote: 'External mesh (EasyTier / ZeroTier) stays separate for game traffic',
     you: 'YOU',
   },
@@ -150,7 +147,7 @@ function themeToColors(th) {
     card2: '#2a2a30',
     border: 'rgba(255,255,255,0.08)',
     primary: hslToRgba(h, s, l, 1),
-    primarySoft: hslToRgba(h, s, l, 0.18),
+    primarySoft: hslToRgba(h, s, l, 0.22),
     green: '#2fbf71',
     greenSoft: 'rgba(47,191,113,0.18)',
     red: '#e5484d',
@@ -337,7 +334,6 @@ export default function App() {
   const [userCode, setUserCode] = useState('');
   const [avatar, setAvatar] = useState(null);
   const [myLocalIp, setMyLocalIp] = useState('');
-  const [note, setNote] = useState('');
   const [signalUrlInput, setSignalUrlInput] = useState('');
   const [signalStatus, setSignalStatus] = useState('local');
   const [contacts, setContacts] = useState([]);
@@ -467,7 +463,6 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        // Всегда начинаем с чистого состояния комнат/звонков при холодном старте
         setScreen('main');
         setIsInRoom(false);
         setRoomMinimized(false);
@@ -489,8 +484,6 @@ export default function App() {
 
         const sa = await AsyncStorage.getItem(STORAGE_KEYS.avatar);
         if (sa) setAvatar(sa);
-        const sNote = await AsyncStorage.getItem(STORAGE_KEYS.note);
-        if (sNote) setNote(sNote);
         const sc2 = await AsyncStorage.getItem(STORAGE_KEYS.contacts);
         if (sc2) setContacts(JSON.parse(sc2));
         const sl = await AsyncStorage.getItem(STORAGE_KEYS.lobbies);
@@ -803,8 +796,8 @@ export default function App() {
       setChatVoiceRecording(false);
       setChatVoiceDuration(0);
       if (d < 1 || !activeChat) return;
-      const vm = { id: Date.now().toString(), text: `🎤 ${fmtTime(d)}`, sender: 'me', time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), isVoice: true, duration: d };
-      try { await sendPrivateMessage(userCode, activeChat.code, { name, text: `🎤 ${fmtTime(d)}`, isVoice: true, duration: d }); } catch (e) {}
+      const vm = { id: Date.now().toString(), text: `${fmtTime(d)}`, sender: 'me', time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), isVoice: true, duration: d };
+      try { await sendPrivateMessage(userCode, activeChat.code, { name, text: `${fmtTime(d)}`, isVoice: true, duration: d }); } catch (e) {}
       const cm = privateMessages[activeChat.code] || [];
       savePrivateMessages({ ...privateMessages, [activeChat.code]: [...cm, vm] });
     } catch (e) { setChatVoiceRecording(false); }
@@ -878,15 +871,6 @@ export default function App() {
     setContacts(uc);
     await AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(uc));
     if (activeChat?.code === tc) closeChat();
-  };
-
-  const unblockUser = async (code) => {
-    playClick();
-    const tc = code || activeChat?.code;
-    if (!tc) return;
-    const u = blocked.filter((b) => b !== tc);
-    setBlocked(u);
-    await AsyncStorage.setItem(STORAGE_KEYS.blocked, JSON.stringify(u));
   };
 
   const sendChatMessage = async () => {
@@ -1275,9 +1259,6 @@ export default function App() {
           <MaterialCommunityIcons name="skull" size={24} color={colors.green} />
           <Text style={styles.logo}>voice yok</Text>
         </View>
-        <TouchableOpacity style={styles.gearBtn} onPress={() => setScreen('settings')}>
-          <Ionicons name="settings-outline" size={20} color={colors.text} />
-        </TouchableOpacity>
       </View>
 
       <View style={{ flex: 1 }}>
@@ -1320,7 +1301,7 @@ export default function App() {
           <View style={{ flex: 1 }}>
             <View style={styles.searchRow}>
               <TextInput
-                style={[styles.flatInput, { flex: 1, borderRadius: 999 }]}
+                style={[styles.flatInput, { flex: 1, borderRadius: 999, backgroundColor: colors.card2, opacity: 1 }]}
                 placeholder={t.search}
                 placeholderTextColor={colors.muted}
                 value={searchId}
@@ -1379,10 +1360,10 @@ export default function App() {
             </ActionButton>
 
             <View style={styles.subTabs}>
-              {['main', 'activity', 'saved'].map((k) => (
+              {['main', 'activity'].map((k) => (
                 <TouchableOpacity key={k} style={[styles.subTab, profileTab === k && { borderBottomColor: colors.primary, borderBottomWidth: 2 }]} onPress={() => setProfileTab(k)}>
                   <Text style={{ color: profileTab === k ? colors.text : colors.muted, fontWeight: '700' }}>
-                    {k === 'main' ? 'Главное' : k === 'activity' ? 'Сеть' : 'Заметки'}
+                    {k === 'main' ? 'Главное' : 'Сеть'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -1404,21 +1385,6 @@ export default function App() {
                     <Text style={styles.rowTitle}>{t.signalStatus}</Text>
                     <Text style={styles.rowSub}>{signalStatus} · {getSignalUrl() || 'local'}</Text>
                   </View>
-                </View>
-              </SurfaceCard>
-            )}
-
-            {profileTab === 'saved' && (
-              <SurfaceCard style={styles.flatGroup}>
-                <View style={{ padding: 14, gap: 8 }}>
-                  <Text style={styles.rowSub}>{t.noteLabel}</Text>
-                  <TextInput
-                    style={styles.flatInput}
-                    placeholder={t.notePlaceholder}
-                    placeholderTextColor={colors.muted}
-                    value={note}
-                    onChangeText={(v) => { setNote(v); AsyncStorage.setItem(STORAGE_KEYS.note, v); }}
-                  />
                 </View>
               </SurfaceCard>
             )}
@@ -1456,10 +1422,10 @@ export default function App() {
       <Modal visible={showCreateModal} transparent animationType="fade" onRequestClose={() => setShowCreateModal(false)}>
         <View style={styles.modalBg}>
           <SurfaceCard style={styles.modalCard}>
-            <View style={{ padding: 20, gap: 12 }}>
+            <View style={{ padding: 20, paddingBottom: 24, gap: 14 }}>
               <Text style={styles.modalTitle}>{t.roomName}</Text>
               <TextInput style={styles.flatInput} placeholder="Например: Deathmatch" placeholderTextColor={colors.muted} value={newRoomName} onChangeText={setNewRoomName} />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowCreateModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.primary }} onPress={createRoom}><Text style={styles.primaryBtnText}>{t.create}</Text></ActionButton>
               </View>
@@ -1471,10 +1437,10 @@ export default function App() {
       <Modal visible={showJoinModal} transparent animationType="fade" onRequestClose={() => setShowJoinModal(false)}>
         <View style={styles.modalBg}>
           <SurfaceCard style={styles.modalCard}>
-            <View style={{ padding: 20, gap: 12 }}>
+            <View style={{ padding: 20, paddingBottom: 24, gap: 14 }}>
               <Text style={styles.modalTitle}>{t.joinRoom}</Text>
               <TextInput style={styles.flatInput} placeholder={t.roomCode} placeholderTextColor={colors.muted} value={joinRoomCode} onChangeText={setJoinRoomCode} autoCapitalize="characters" />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowJoinModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.green }} onPress={joinRoom}><Text style={styles.primaryBtnText}>{t.joinRoom}</Text></ActionButton>
               </View>
@@ -1486,10 +1452,10 @@ export default function App() {
       <Modal visible={showNameModal} transparent animationType="fade" onRequestClose={() => setShowNameModal(false)}>
         <View style={styles.modalBg}>
           <SurfaceCard style={styles.modalCard}>
-            <View style={{ padding: 20, gap: 12 }}>
+            <View style={{ padding: 20, paddingBottom: 24, gap: 14 }}>
               <Text style={styles.modalTitle}>{t.changeNick}</Text>
               <TextInput style={styles.flatInput} placeholder={t.newNick} placeholderTextColor={colors.muted} value={newNameInput} onChangeText={setNewNameInput} maxLength={20} />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowNameModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.primary }} onPress={async () => {
                   const tr = newNameInput.trim();
@@ -1520,10 +1486,10 @@ export default function App() {
       <Modal visible={showPersonalModal} transparent animationType="fade" onRequestClose={() => setShowPersonalModal(false)}>
         <View style={styles.modalBg}>
           <SurfaceCard style={styles.modalCard}>
-            <View style={{ padding: 20, gap: 12 }}>
+            <View style={{ padding: 20, paddingBottom: 24, gap: 14 }}>
               <Text style={styles.modalTitle}>{t.addFriend}</Text>
               <TextInput style={styles.flatInput} placeholder="ID" placeholderTextColor={colors.muted} value={personalId} onChangeText={setPersonalId} autoCapitalize="characters" />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowPersonalModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
                 <ActionButton style={{ flex: 1, backgroundColor: colors.primary }} onPress={async () => {
                   const id = personalId.trim().toUpperCase();
@@ -1543,7 +1509,7 @@ export default function App() {
       <Modal visible={showGroupModal} transparent animationType="fade" onRequestClose={() => setShowGroupModal(false)}>
         <View style={styles.modalBg}>
           <SurfaceCard style={styles.modalCard}>
-            <View style={{ padding: 20, gap: 12 }}>
+            <View style={{ padding: 20, paddingBottom: 24, gap: 14 }}>
               <Text style={styles.modalTitle}>{t.createGroup}</Text>
               <TextInput style={styles.flatInput} placeholder={t.groupName} placeholderTextColor={colors.muted} value={groupName} onChangeText={setGroupName} />
               <ActionButton style={{ backgroundColor: colors.primary }} onPress={() => { Alert.alert(t.createGroup, 'В разработке'); setShowGroupModal(false); }}><Text style={styles.primaryBtnText}>{t.create}</Text></ActionButton>
