@@ -36,6 +36,20 @@ const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
 const REQUEST_PREFIX = '__CHAT_REQUEST__:';
 
+const STORAGE_KEYS = {
+  theme: '@vy_theme_v2',
+  callsign: '@vy_callsign',
+  code: '@vy_code',
+  name: '@vy_name',
+  avatar: '@vy_avatar',
+  note: '@vy_note',
+  contacts: '@vy_contacts',
+  lobbies: '@vy_lobbies',
+  language: '@vy_language',
+  blocked: '@vy_blocked',
+  privateMessages: '@vy_private_messages',
+};
+
 const LANG = {
   ru: {
     settings: 'Настройки', design: 'ОФОРМЛЕНИЕ', designDesc: 'Настрой акцент под себя',
@@ -43,30 +57,25 @@ const LANG = {
     glass: 'МАТОВОЕ СТЕКЛО', glassDesc: 'Размытие фона', glassBlur: 'Сила размытия',
     glassBlurHint: '0 — выкл, 100 — макс', micTest: 'ПРОВЕРКА МИКРОФОНА',
     micTestDesc: 'Нажмите — запишется 3 секунды', recording: 'Запись',
-    language: 'ЯЗЫК', connectionType: 'СИГНАЛИНГ И СЕТЬ', signalUrl: 'Адрес узла сигналинга',
-    signalUrlHint: 'HTTP/HTTPS-адрес без / на конце (оставь пустым для локального режима)',
+    language: 'ЯЗЫК', signalUrl: 'Адрес узла сигналинга',
+    signalUrlHint: 'HTTP/HTTPS-адрес без / на конце (пусто — локальный режим)',
     saveUrl: 'Сохранить адрес', signalStatus: 'Статус сигналинга',
     friends: 'Друзья', rooms: 'Комнаты', create: 'Создать', noRooms: 'Нет комнат',
-    addFriend: 'Добавь друга по ID', home: 'Home', chat: 'Chat', profile: 'Profile',
-    call: 'Звонок', exit: 'Выйти', participants: 'Участники', invite: 'Пригласить',
-    copyId: 'Копировать ID', copied: 'Скопировано', enterId: 'Введите ID',
-    cannotAddSelf: 'Нельзя добавить себя', roomName: 'Название комнаты',
-    changeNick: 'Сменить ник', newNick: 'Новый ник', callsign: 'Позывной',
-    peer: 'Собеседник', waiting: 'Ожидание...', cancel: 'Отмена', save: 'Сохранить',
-    deleteQ: 'Удалить?', deleteW: 'Удалить', nameTaken: 'Название занято',
+    addFriend: 'Добавь друга по ID', call: 'Звонок', participants: 'Участники',
+    invite: 'Пригласить', copyId: 'Копировать ID', copied: 'Скопировано',
+    enterId: 'Введите ID', cannotAddSelf: 'Нельзя добавить себя',
+    roomName: 'Название комнаты', changeNick: 'Сменить ник', newNick: 'Новый ник',
+    callsign: 'Позывной', peer: 'Собеседник', waiting: 'Ожидание...',
+    cancel: 'Отмена', save: 'Сохранить', nameTaken: 'Название занято',
     micErr: 'Нет доступа к микрофону', galErr: 'Нужен доступ к галерее',
     noContacts: 'Нет друзей', search: 'Поиск по ID...', writeMsg: 'Сообщение...',
-    noMessages: 'Нет сообщений', roomFull: 'Комната заполнена (15/15)',
-    joinRoom: 'Войти', roomCode: 'Код комнаты', leaveRoom: 'Выйти',
-    typeMsg: 'Введите сообщение...', roomChat: 'Чат комнаты', close: 'Закрыть',
+    roomFull: 'Комната заполнена (15/15)', joinRoom: 'Войти', roomCode: 'Код комнаты',
+    leaveRoom: 'Выйти', typeMsg: 'Введите сообщение...', close: 'Закрыть',
     inviteSent: 'Приглашение отправлено', createGroup: 'Создать группу',
     groupName: 'Название группы', was: 'был(а) рядом в', online: 'в сети',
-    block: 'Заблокировать', blocked: 'Заблокирован', unblock: 'Разблокировать',
-    blockErr: 'Пользователь заблокирован', startChat: 'Начните переписку',
-    now: 'сейчас', deleteChat: 'Удалить чат', deleteChatQ: 'Удалить чат и контакт?',
-    accept: 'Принять', decline: 'Отклонить', requestFrom: 'хочет начать переписку',
-    requestSent: 'Запрос отправлен', requestDeclined: 'Запрос отклонён',
-    requestAccepted: 'Запрос принят', micOn: 'Мик вкл', micOff: 'Мик выкл',
+    block: 'Заблокировать', unblock: 'Разблокировать', blockErr: 'Пользователь заблокирован',
+    startChat: 'Начните переписку', now: 'сейчас', requestSent: 'Запрос отправлен',
+    micOn: 'Мик вкл', micOff: 'Мик выкл',
     noteLabel: 'Заметка (видна только вам)', notePlaceholder: 'Напиши статус или сервер...',
     meshNote: 'Внешний mesh (EasyTier / ZeroTier) остаётся отдельным переключателем для игры',
     you: 'ВЫ',
@@ -77,30 +86,25 @@ const LANG = {
     glass: 'GLASS EFFECT', glassDesc: 'Blur background', glassBlur: 'Blur strength',
     glassBlurHint: '0 — off, 100 — max', micTest: 'MIC TEST',
     micTestDesc: 'Tap — 3s recording', recording: 'Recording',
-    language: 'LANGUAGE', connectionType: 'SIGNALING & NETWORK', signalUrl: 'Signal node URL',
+    language: 'LANGUAGE', signalUrl: 'Signal node URL',
     signalUrlHint: 'HTTP/HTTPS URL without trailing slash (empty for local mode)',
     saveUrl: 'Save URL', signalStatus: 'Signal status',
     friends: 'Friends', rooms: 'Rooms', create: 'Create', noRooms: 'No rooms',
-    addFriend: 'Add friend by ID', home: 'Home', chat: 'Chat', profile: 'Profile',
-    call: 'Call', exit: 'Exit', participants: 'Participants', invite: 'Invite',
-    copyId: 'Copy ID', copied: 'Copied', enterId: 'Enter ID',
-    cannotAddSelf: 'Cannot add yourself', roomName: 'Room name',
-    changeNick: 'Change nick', newNick: 'New nick', callsign: 'Callsign',
-    peer: 'Peer', waiting: 'Waiting...', cancel: 'Cancel', save: 'Save',
-    deleteQ: 'Delete?', deleteW: 'Delete', nameTaken: 'Name taken',
+    addFriend: 'Add friend by ID', call: 'Call', participants: 'Participants',
+    invite: 'Invite', copyId: 'Copy ID', copied: 'Copied',
+    enterId: 'Enter ID', cannotAddSelf: 'Cannot add yourself',
+    roomName: 'Room name', changeNick: 'Change nick', newNick: 'New nick',
+    callsign: 'Callsign', peer: 'Peer', waiting: 'Waiting...',
+    cancel: 'Cancel', save: 'Save', nameTaken: 'Name taken',
     micErr: 'No mic', galErr: 'Need gallery',
     noContacts: 'No friends', search: 'Search by ID...', writeMsg: 'Message...',
-    noMessages: 'No messages', roomFull: 'Room full (15/15)',
-    joinRoom: 'Join', roomCode: 'Room code', leaveRoom: 'Leave',
-    typeMsg: 'Type...', roomChat: 'Room chat', close: 'Close',
+    roomFull: 'Room full (15/15)', joinRoom: 'Join', roomCode: 'Room code',
+    leaveRoom: 'Leave', typeMsg: 'Type...', close: 'Close',
     inviteSent: 'Invite sent', createGroup: 'Create group',
     groupName: 'Group name', was: 'was around at', online: 'online',
-    block: 'Block', blocked: 'Blocked', unblock: 'Unblock',
-    blockErr: 'User blocked', startChat: 'Start chat',
-    now: 'now', deleteChat: 'Delete chat', deleteChatQ: 'Delete chat and contact?',
-    accept: 'Accept', decline: 'Decline', requestFrom: 'wants to chat',
-    requestSent: 'Request sent', requestDeclined: 'Request declined',
-    requestAccepted: 'Request accepted', micOn: 'Mic on', micOff: 'Mic off',
+    block: 'Block', unblock: 'Unblock', blockErr: 'User blocked',
+    startChat: 'Start chat', now: 'now', requestSent: 'Request sent',
+    micOn: 'Mic on', micOff: 'Mic off',
     noteLabel: 'Note (visible only to you)', notePlaceholder: 'Write a note or server...',
     meshNote: 'External mesh (EasyTier / ZeroTier) stays separate for game traffic',
     you: 'YOU',
@@ -108,6 +112,16 @@ const LANG = {
 };
 
 const DEFAULT_THEME = { h: 224, s: 0.76, l: 0.62, glass: false, blur: 36 };
+
+function normalizeTheme(raw) {
+  if (!raw || typeof raw !== 'object') return DEFAULT_THEME;
+  const h = Number.isFinite(Number(raw.h)) ? Math.max(0, Math.min(360, Number(raw.h))) : DEFAULT_THEME.h;
+  const s = Number.isFinite(Number(raw.s)) ? Math.max(0, Math.min(1, Number(raw.s))) : DEFAULT_THEME.s;
+  const l = Number.isFinite(Number(raw.l)) ? Math.max(0.2, Math.min(0.85, Number(raw.l))) : DEFAULT_THEME.l;
+  const blur = Number.isFinite(Number(raw.blur)) ? Math.max(0, Math.min(100, Number(raw.blur))) : DEFAULT_THEME.blur;
+  const glass = typeof raw.glass === 'boolean' ? raw.glass : DEFAULT_THEME.glass;
+  return { h, s, l, glass, blur };
+}
 
 function hslToRgba(h, s, l, a) {
   h /= 360;
@@ -128,7 +142,7 @@ function hslToRgba(h, s, l, a) {
 }
 
 function themeToColors(th) {
-  const { h, s, l } = th;
+  const { h, s, l } = normalizeTheme(th);
   return {
     bg: '#121214',
     surface: '#1c1c1f',
@@ -148,9 +162,487 @@ function themeToColors(th) {
   };
 }
 
-const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floor(Math.random() * 90) + 10}.${Math.floor(Math.random() * 9) + 1}`; const genUserId = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 8; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }; const genRoomId = () => Math.random().toString(36).substring(2, 8).toUpperCase(); const fmtTime = (s) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s \% 60).toString().padStart(2, '0')}`; const fmtLastSeen = (ts) => { if (!ts) return ''; const d = new Date(ts); if (Date.now() - ts < 60000) return 'online'; return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`; };  const DEFAULT_ICE_SERVERS = [ { urls: 'stun:stun.yandex.ru:3478' }, { urls: 'stun:stun.mail.ru:3478' }, { urls: 'stun:stun.vk.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' }, { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' }, { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }, ];  function useAudioPlayer() { const s = useRef(null); const v = useRef(1); return useMemo(() => ({ async replace(src) { if (s.current) { try { await s.current.unloadAsync(); } catch (e) {} } const { sound } = await Audio.Sound.createAsync(src, { shouldPlay: false, volume: v.current }); s.current = sound; }, play() { if (s.current) s.current.playAsync(); }, pause() { if (s.current) s.current.pauseAsync(); }, seekTo(p) { if (s.current) s.current.setPositionAsync(p); }, get volume() { return v.current; }, set volume(x) { v.current = x; if (s.current) s.current.setVolumeAsync(x); }, }), []); }  function useAudioRecorder(opts) { const r = useRef(null); const u = useRef(null); return useMemo(() => ({ get uri() { return u.current; }, async prepareToRecordAsync() { if (r.current) { try { await r.current.stopAndUnloadAsync(); } catch (e) {} } const x = new Audio.Recording(); await x.prepareToRecordAsync(opts); r.current = x; }, record() { if (r.current) r.current.startRecordingAsync(); }, async stop() { if (r.current) { await r.current.stopAndUnloadAsync(); u.current = r.current.getURI(); r.current = null; } }, }), []); }  const SurfaceCard = ({ style, children, glass = false, intensity = 36 }) => ( <View style={[stylesBase.card, style]}> {glass && <BlurView intensity={intensity} tint="dark" style={StyleSheet.absoluteFill} />} <View style={stylesBase.cardInner}>{children}</View> </View> );  const stylesBase = StyleSheet.create({ card: { borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: '#1f1f23' }, cardInner: { position: 'relative', zIndex: 1, width: '100\%' }, });  const ActionButton = ({ onPress, style, children, disabled = false }) => { const scale = useRef(new Animated.Value(1)).current; return ( <Animated.View style={{ transform: [{ scale }], flexShrink: 0 }}> <Pressable disabled={disabled} onPressIn={() => { Vibration.vibrate(6); Animated.spring(scale, { toValue: 0.96, useNativeDriver: true, speed: 50, bounciness: 0 }).start(); }} onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 24, bounciness: 6 }).start()} onPress={onPress} style={[stylesBase.btn, style, disabled && { opacity: 0.5 }]} > {children} </Pressable> </Animated.View> ); };  stylesBase.btn = { minHeight: 42, borderRadius: 14, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', };  const Slider = ({ value, onChange, min = 0, max = 1, step = 0, label, color, textColor, trackColor }) => { const trackRef = useRef(null); const trackPos = useRef({ x: 0, width: width - 80 }); const pct = Math.max(0, Math.min(1, (value - min) / (max - min))); const setFromPageX = (pageX) => { const local = Math.max(0, Math.min(trackPos.current.width, pageX - trackPos.current.x)); let v = min + (local / trackPos.current.width) * (max - min); if (step) v = Math.round(v / step) * step; onChange(v); }; const pan = useMemo(() => PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderGrant: (e) => setFromPageX(e.nativeEvent.pageX), onPanResponderMove: (e) => setFromPageX(e.nativeEvent.pageX), }), [min, max, step]);  return ( <View style={{ marginVertical: 10 }}> <Text style={{ color: textColor, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>{label}</Text> <View ref={trackRef} onLayout={() => { trackRef.current?.measureInWindow((x, y, ww) => { trackPos.current = { x, width: ww \vert{}\vert{} width - 80 }; }); }} style={{ height: 32, justifyContent: 'center' }} {...pan.panHandlers} > <View style={{ height: 6, borderRadius: 3, backgroundColor: trackColor }}> <View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: `${pct * 100}%` }} />
+const genCallsign = () =>
+  `10.${Math.floor(Math.random() * 90) + 10}.${Math.floor(Math.random() * 90) + 10}.${Math.floor(Math.random() * 9) + 1}`;
+const genUserId = () => {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 8; i++) s += c[Math.floor(Math.random() * c.length)];
+  return s;
+};
+const genRoomId = () => Math.random().toString(36).substring(2, 8).toUpperCase();
+const fmtTime = (s) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+const fmtLastSeen = (ts) => {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Date.now() - ts < 60000) return 'online';
+  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+};
+
+const DEFAULT_ICE_SERVERS = [
+  { urls: 'stun:stun.yandex.ru:3478' },
+  { urls: 'stun:stun.mail.ru:3478' },
+  { urls: 'stun:stun.vk.com:3478' },
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+];
+
+function useAudioPlayer() {
+  const s = useRef(null);
+  const v = useRef(1);
+  return useMemo(() => ({
+    async replace(src) {
+      if (s.current) { try { await s.current.unloadAsync(); } catch (e) {} }
+      const { sound } = await Audio.Sound.createAsync(src, { shouldPlay: false, volume: v.current });
+      s.current = sound;
+    },
+    play() { if (s.current) s.current.playAsync(); },
+    pause() { if (s.current) s.current.pauseAsync(); },
+    seekTo(p) { if (s.current) s.current.setPositionAsync(p); },
+    get volume() { return v.current; },
+    set volume(x) { v.current = x; if (s.current) s.current.setVolumeAsync(x); },
+  }), []);
+}
+
+function useAudioRecorder(opts) {
+  const r = useRef(null);
+  const u = useRef(null);
+  return useMemo(() => ({
+    get uri() { return u.current; },
+    async prepareToRecordAsync() {
+      if (r.current) { try { await r.current.stopAndUnloadAsync(); } catch (e) {} }
+      const x = new Audio.Recording();
+      await x.prepareToRecordAsync(opts);
+      r.current = x;
+    },
+    record() { if (r.current) r.current.startRecordingAsync(); },
+    async stop() {
+      if (r.current) {
+        await r.current.stopAndUnloadAsync();
+        u.current = r.current.getURI();
+        r.current = null;
+      }
+    },
+  }), []);
+}
+
+const cardBaseStyle = {
+  borderRadius: 20,
+  overflow: 'hidden',
+  borderWidth: 1,
+  borderColor: 'rgba(255,255,255,0.08)',
+  backgroundColor: '#1f1f23',
+};
+
+const SurfaceCard = ({ style, children, glass = false, intensity = 36 }) => (
+  <View style={[cardBaseStyle, style]}>
+    {glass && <BlurView intensity={intensity} tint="dark" style={StyleSheet.absoluteFill} />}
+    <View style={{ position: 'relative', zIndex: 1, width: '100%' }}>{children}</View>
+  </View>
+);
+
+const ActionButton = ({ onPress, style, children, disabled = false }) => {
+  const scale = useRef(new Animated.Value(1)).current;
+  return (
+    <Animated.View style={{ transform: [{ scale }], flexShrink: 0 }}>
+      <Pressable
+        disabled={disabled}
+        onPressIn={() => {
+          Vibration.vibrate(6);
+          Animated.spring(scale, { toValue: 0.96, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+        }}
+        onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 24, bounciness: 6 }).start()}
+        onPress={onPress}
+        style={[
+          {
+            minHeight: 42,
+            borderRadius: 14,
+            paddingHorizontal: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+          },
+          style,
+          disabled && { opacity: 0.5 },
+        ]}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
+  );
+};
+
+const Slider = ({ value, onChange, min = 0, max = 1, step = 0, label, color, textColor, trackColor }) => {
+  const trackRef = useRef(null);
+  const trackPos = useRef({ x: 0, width: width - 80 });
+  const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const setFromPageX = (pageX) => {
+    const local = Math.max(0, Math.min(trackPos.current.width, pageX - trackPos.current.x));
+    let v = min + (local / trackPos.current.width) * (max - min);
+    if (step) v = Math.round(v / step) * step;
+    onChange(v);
+  };
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (e) => setFromPageX(e.nativeEvent.pageX),
+    onPanResponderMove: (e) => setFromPageX(e.nativeEvent.pageX),
+  }), [min, max, step]);
+
+  return (
+    <View style={{ marginVertical: 10 }}>
+      <Text style={{ color: textColor, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>{label}</Text>
+      <View
+        ref={trackRef}
+        onLayout={() => {
+          trackRef.current?.measureInWindow((x, y, ww) => {
+            trackPos.current = { x, width: ww || width - 80 };
+          });
+        }}
+        style={{ height: 32, justifyContent: 'center' }}
+        {...pan.panHandlers}
+      >
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: trackColor }}>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: `${pct * 100}%` }} />
         </View>
-        <View style={{ position: 'absolute', left: `${pct * 100}\%`, width: 20, height: 20, borderRadius: 10, backgroundColor: color, marginLeft: -10, borderWidth: 2, borderColor: '#fff' }} /> </View> </View> ); };  export default function App() { const [theme, setTheme] = useState(DEFAULT_THEME); const [screen, setScreen] = useState('main'); const [tab, setTab] = useState('home'); const [profileTab, setProfileTab] = useState('main'); const [name, setName] = useState(''); const [userCode, setUserCode] = useState(''); const [avatar, setAvatar] = useState(null); const [myLocalIp, setMyLocalIp] = useState(''); const [note, setNote] = useState(''); const [signalUrlInput, setSignalUrlInput] = useState(''); const [signalStatus, setSignalStatus] = useState('local'); const [contacts, setContacts] = useState([]); const [blocked, setBlocked] = useState([]); const [activeChat, setActiveChat] = useState(null); const [peerUser, setPeerUser] = useState(null); const [privateMessages, setPrivateMessages] = useState({}); const [msg, setMsg] = useState(''); const [lobbies, setLobbies] = useState([]); const [roomCode, setRoomCode] = useState(''); const [roomName, setRoomName] = useState(''); const [showCreateModal, setShowCreateModal] = useState(false); const [newRoomName, setNewRoomName] = useState(''); const [showJoinModal, setShowJoinModal] = useState(false); const [joinRoomCode, setJoinRoomCode] = useState(''); const [showInviteModal, setShowInviteModal] = useState(false); const [showChatMenu, setShowChatMenu] = useState(false); const [showPersonalModal, setShowPersonalModal] = useState(false); const [personalId, setPersonalId] = useState(''); const [showGroupModal, setShowGroupModal] = useState(false); const [groupName, setGroupName] = useState(''); const [showNameModal, setShowNameModal] = useState(false); const [newNameInput, setNewNameInput] = useState(''); const [showOnboarding, setShowOnboarding] = useState(false); const [showProfile, setShowProfile] = useState(false); const [showChatOptions, setShowChatOptions] = useState(false); const [searchId, setSearchId] = useState(''); const [isInCall, setIsInCall] = useState(false); const [callMinimized, setCallMinimized] = useState(false); const [callPillPos, setCallPillPos] = useState({ x: 20, y: 100 }); const [roomMinimized, setRoomMinimized] = useState(false); const [callDuration, setCallDuration] = useState(0); const [myMicOn, setMyMicOn] = useState(true); const [connectionToast, setConnectionToast] = useState(null); const [chatVoiceRecording, setChatVoiceRecording] = useState(false); const [chatVoiceDuration, setChatVoiceDuration] = useState(0); const [language, setLanguage] = useState('ru'); const [testRecording, setTestRecording] = useState(false); const [testDuration, setTestDuration] = useState(0); const [isInRoom, setIsInRoom] = useState(false); const [roomParticipants, setRoomParticipants] = useState([]); const [roomChatMessages, setRoomChatMessages] = useState([]); const [roomChatInput, setRoomChatInput] = useState(''); const [pendingRequest, setPendingRequest] = useState(null); const [participantsExpanded, setParticipantsExpanded] = useState(true); const [remoteMicStates, setRemoteMicStates] = useState({});  const colors = useMemo(() => themeToColors(theme), [theme]); const styles = useMemo(() => makeStyles(colors), [colors]); const t = LANG[language];  const peerConnection = useRef(null); const localStreamRef = useRef(null); const remoteStreamRef = useRef(null); const chatFlatListRef = useRef(null); const roomChatFlatListRef = useRef(null); const unsubParticipants = useRef(null); const unsubMessages = useRef(null); const unsubSignal = useRef(null); const unsubPeer = useRef(null); const unsubPriv = useRef(null); const clickPlayer = useAudioPlayer(); const clickReady = useRef(false); const clickBusy = useRef(false); const lastClickAt = useRef(0); const chatVoiceRecorder = useAudioRecorder(Audio.RecordingOptionsPresets.HIGH_QUALITY); const chatVoiceTimer = useRef(null); const player = useAudioPlayer(); const testRecorder = useAudioRecorder(Audio.RecordingOptionsPresets.HIGH_QUALITY); const testPlayer = useAudioPlayer(); const testTimer = useRef(null); const callTimer = useRef(null); const isMounted = useRef(true); const isRecordingRef = useRef(false); const callPillDrag = useRef({ startX: 0, startY: 0, curX: 20, curY: 100 });  const callPillPan = useMemo(() => PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderGrant: (e) => { callPillDrag.current = { startX: e.nativeEvent.pageX, startY: e.nativeEvent.pageY, curX: callPillPos.x, curY: callPillPos.y }; }, onPanResponderMove: (e) => { const dx = e.nativeEvent.pageX - callPillDrag.current.startX; const dy = e.nativeEvent.pageY - callPillDrag.current.startY; setCallPillPos({ x: Math.max(0, Math.min(width - 170, callPillDrag.current.curX + dx)), y: Math.max(0, Math.min(height - 140, callPillDrag.current.curY + dy)), }); }, }), [callPillPos]);  useEffect(() => { isMounted.current = true; return () => { isMounted.current = false; }; }, []);  useEffect(() => { let cancelled = false; (async () => { try { await clickPlayer.replace(CLICK_SOUND); clickPlayer.volume = 0; clickPlayer.play(); setTimeout(() => { if (cancelled) return; try { clickPlayer.pause(); clickPlayer.volume = 1; clickReady.current = true; } catch (e) {} }, 180); } catch (e) {} })(); return () => { cancelled = true; }; }, [clickPlayer]);  useEffect(() => { if (isInCall) callTimer.current = setInterval(() => setCallDuration((p) => p + 1), 1000); else { clearInterval(callTimer.current); setCallDuration(0); } return () => clearInterval(callTimer.current); }, [isInCall]);  useEffect(() => { (async () => { try { let sc = await AsyncStorage.getItem('@vy_callsign'); if (!sc) { sc = genCallsign(); await AsyncStorage.setItem('@vy_callsign', sc); } setMyLocalIp(sc);  let code = await AsyncStorage.getItem('@vy_code'); if (!code) { code = genUserId(); await AsyncStorage.setItem('@vy_code', code); } setUserCode(code);  const sn = await AsyncStorage.getItem('@vy_name'); if (sn) setName(sn); else setShowOnboarding(true);  const sa = await AsyncStorage.getItem('@vy_avatar'); if (sa) setAvatar(sa); const sNote = await AsyncStorage.getItem('@vy_note'); if (sNote) setNote(sNote); const sc2 = await AsyncStorage.getItem('@vy_contacts'); if (sc2) setContacts(JSON.parse(sc2)); const sl = await AsyncStorage.getItem('@vy_lobbies'); if (sl) setLobbies(JSON.parse(sl)); const sg = await AsyncStorage.getItem('@vy_language'); if (sg) setLanguage(sg); const sb = await AsyncStorage.getItem('@vy_blocked'); if (sb) setBlocked(JSON.parse(sb)); const th = await AsyncStorage.getItem('@vy_theme'); if (th) setTheme({ ...DEFAULT_THEME, ...JSON.parse(th) });  const url = await loadSignalUrl(); setSignalUrlInput(url \vert{}\vert{} ''); setSignalStatus(url ? 'configured' : 'local'); } catch (e) {} })(); }, []);  useEffect(() => { try { AsyncStorage.setItem('@vy_theme', JSON.stringify(theme)); } catch (e) {} }, [theme]);  useEffect(() => { if (!userCode \vert{}\vert{} !name) return; registerUser(userCode, { name, avatar, callsign: myLocalIp }); const iv = setInterval(() => updateUser(userCode, { lastSeen: Date.now() }), 30000); return () => clearInterval(iv); }, [userCode, name, avatar, myLocalIp]);  const cleanupRoomListeners = useCallback(() => { if (unsubParticipants.current) { try { unsubParticipants.current(); } catch (e) {} unsubParticipants.current = null; } if (unsubMessages.current) { try { unsubMessages.current(); } catch (e) {} unsubMessages.current = null; } if (unsubSignal.current) { try { unsubSignal.current(); } catch (e) {} unsubSignal.current = null; } }, []);  const cleanupRoom = useCallback(async () => { cleanupRoomListeners(); if (roomCode && userCode) { try { await fbLeaveRoom(roomCode, userCode); await clearSignals(roomCode, userCode); } catch (e) {} } if (peerConnection.current) { try { peerConnection.current.close(); } catch (e) {} peerConnection.current = null; } if (localStreamRef.current) { try { localStreamRef.current.getTracks().forEach((x) => x.stop()); } catch (e) {} localStreamRef.current = null; } if (remoteStreamRef.current) { try { remoteStreamRef.current.getTracks().forEach((x) => x.stop()); } catch (e) {} remoteStreamRef.current = null; } setRoomParticipants([]); setRoomChatMessages([]); setIsInRoom(false); setIsInCall(false); setCallMinimized(false); setRoomCode(''); setRoomName(''); setRoomMinimized(false); setRemoteMicStates({}); }, [cleanupRoomListeners, roomCode, userCode]);  const startRoomListeners = useCallback(async (roomId) => { cleanupRoomListeners(); try { if (!peerConnection.current && localStreamRef.current) { peerConnection.current = new RTCPeerConnection({ iceServers: DEFAULT_ICE_SERVERS }); localStreamRef.current.getTracks().forEach((x) => peerConnection.current.addTrack(x, localStreamRef.current)); peerConnection.current.onicecandidate = (ev) => { if (ev.candidate && roomId) sendSignal(roomId, userCode, { candidate: ev.candidate }); }; peerConnection.current.ontrack = (ev) => { if (ev.streams && ev.streams[0]) remoteStreamRef.current = ev.streams[0]; }; } } catch (e) {}  unsubParticipants.current = onParticipants(roomId, (l) => setRoomParticipants(l)); unsubMessages.current = onRoomMessages(roomId, (l) => { setRoomChatMessages(l.map((m) => ({ ...m, isMe: m.peerId === userCode, time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '', }))); setTimeout(() => { try { roomChatFlatListRef.current?.scrollToEnd({ animated: false }); } catch (e) {} }, 100); }); unsubSignal.current = onSignal(roomId, userCode, async (sig) => { try { if (!peerConnection.current) return; if (sig.type === 'offer') { await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal)); const a = await peerConnection.current.createAnswer(); await peerConnection.current.setLocalDescription(a); await sendSignal(roomId, userCode, { type: 'answer', signal: a }); } else if (sig.type === 'answer') { await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal)); } else if (sig.candidate) { await peerConnection.current.addIceCandidate(new RTCIceCandidate(sig.candidate)); } else if (sig.type === 'micState') { setRemoteMicStates((prev) => ({ ...prev, [sig.from]: sig.micOn })); } } catch (e) {} }); }, [cleanupRoomListeners, userCode]);  useEffect(() => { const sub = AppState.addEventListener('change', (nextState) => { if (nextState === 'background') { cleanupRoomListeners(); setSignalStatus('background'); } else if (nextState === 'active') { const curUrl = getSignalUrl(); setSignalStatus(curUrl ? 'configured' : 'local'); if (isInRoom && roomCode) startRoomListeners(roomCode); } }); return () => sub.remove(); }, [cleanupRoomListeners, isInRoom, roomCode, startRoomListeners]);  const playClick = useCallback(() => { if (!clickReady.current) return; const n = Date.now(); if (n - lastClickAt.current < 40 \vert{}\vert{} clickBusy.current) return; lastClickAt.current = n; clickBusy.current = true; try { clickPlayer.seekTo(0); clickPlayer.play(); } catch (e) {} setTimeout(() => { clickBusy.current = false; }, 70); }, [clickPlayer]);  const showConnectionToast = (message, type = 'success') => { setConnectionToast({ message, type }); setTimeout(() => setConnectionToast(null), 2500); };  const copyToClipboard = (text) => { playClick(); Clipboard.setString(text); showConnectionToast(`${t.copied}: ${text}`); };  const savePrivateMessages = async (nm) => { setPrivateMessages(nm); try { await AsyncStorage.setItem('@vy_private_messages', JSON.stringify(nm)); } catch (e) {} };  const handleSaveSignalUrl = async () => { playClick(); await setSignalUrl(signalUrlInput); const activeUrl = getSignalUrl(); setSignalStatus(activeUrl ? 'configured' : 'local'); showConnectionToast(activeUrl ? `${t.signalStatus}: ${activeUrl}` : `${t.signalStatus}: local`);
+        <View
+          style={{
+            position: 'absolute',
+            left: `${pct * 100}%`,
+            width: 20,
+            height: 20,
+            borderRadius: 10,
+            backgroundColor: color,
+            marginLeft: -10,
+            borderWidth: 2,
+            borderColor: '#fff',
+          }}
+        />
+      </View>
+    </View>
+  );
+};
+
+export default function App() {
+  const [theme, setTheme] = useState(DEFAULT_THEME);
+  const [themeLoaded, setThemeLoaded] = useState(false);
+  const [screen, setScreen] = useState('main');
+  const [tab, setTab] = useState('home');
+  const [profileTab, setProfileTab] = useState('main');
+  const [name, setName] = useState('');
+  const [userCode, setUserCode] = useState('');
+  const [avatar, setAvatar] = useState(null);
+  const [myLocalIp, setMyLocalIp] = useState('');
+  const [note, setNote] = useState('');
+  const [signalUrlInput, setSignalUrlInput] = useState('');
+  const [signalStatus, setSignalStatus] = useState('local');
+  const [contacts, setContacts] = useState([]);
+  const [blocked, setBlocked] = useState([]);
+  const [activeChat, setActiveChat] = useState(null);
+  const [peerUser, setPeerUser] = useState(null);
+  const [privateMessages, setPrivateMessages] = useState({});
+  const [msg, setMsg] = useState('');
+  const [lobbies, setLobbies] = useState([]);
+  const [roomCode, setRoomCode] = useState('');
+  const [roomName, setRoomName] = useState('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newRoomName, setNewRoomName] = useState('');
+  const [showJoinModal, setShowJoinModal] = useState(false);
+  const [joinRoomCode, setJoinRoomCode] = useState('');
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showChatMenu, setShowChatMenu] = useState(false);
+  const [showPersonalModal, setShowPersonalModal] = useState(false);
+  const [personalId, setPersonalId] = useState('');
+  const [showGroupModal, setShowGroupModal] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [newNameInput, setNewNameInput] = useState('');
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showChatOptions, setShowChatOptions] = useState(false);
+  const [searchId, setSearchId] = useState('');
+  const [isInCall, setIsInCall] = useState(false);
+  const [callMinimized, setCallMinimized] = useState(false);
+  const [callPillPos, setCallPillPos] = useState({ x: 20, y: 100 });
+  const [roomMinimized, setRoomMinimized] = useState(false);
+  const [callDuration, setCallDuration] = useState(0);
+  const [myMicOn, setMyMicOn] = useState(true);
+  const [connectionToast, setConnectionToast] = useState(null);
+  const [chatVoiceRecording, setChatVoiceRecording] = useState(false);
+  const [chatVoiceDuration, setChatVoiceDuration] = useState(0);
+  const [language, setLanguage] = useState('ru');
+  const [testRecording, setTestRecording] = useState(false);
+  const [testDuration, setTestDuration] = useState(0);
+  const [isInRoom, setIsInRoom] = useState(false);
+  const [roomParticipants, setRoomParticipants] = useState([]);
+  const [roomChatMessages, setRoomChatMessages] = useState([]);
+  const [roomChatInput, setRoomChatInput] = useState('');
+  const [pendingRequest, setPendingRequest] = useState(null);
+  const [participantsExpanded, setParticipantsExpanded] = useState(true);
+  const [remoteMicStates, setRemoteMicStates] = useState({});
+
+  const colors = useMemo(() => themeToColors(theme), [theme]);
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const t = LANG[language] || LANG.ru;
+
+  const peerConnection = useRef(null);
+  const localStreamRef = useRef(null);
+  const remoteStreamRef = useRef(null);
+  const chatFlatListRef = useRef(null);
+  const roomChatFlatListRef = useRef(null);
+  const unsubParticipants = useRef(null);
+  const unsubMessages = useRef(null);
+  const unsubSignal = useRef(null);
+  const unsubPeer = useRef(null);
+  const unsubPriv = useRef(null);
+  const clickPlayer = useAudioPlayer();
+  const clickReady = useRef(false);
+  const clickBusy = useRef(false);
+  const lastClickAt = useRef(0);
+  const chatVoiceRecorder = useAudioRecorder(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+  const chatVoiceTimer = useRef(null);
+  const testRecorder = useAudioRecorder(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+  const testPlayer = useAudioPlayer();
+  const testTimer = useRef(null);
+  const callTimer = useRef(null);
+  const isMounted = useRef(true);
+  const isRecordingRef = useRef(false);
+  const callPillDrag = useRef({ startX: 0, startY: 0, curX: 20, curY: 100 });
+
+  const callPillPan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (e) => {
+      callPillDrag.current = { startX: e.nativeEvent.pageX, startY: e.nativeEvent.pageY, curX: callPillPos.x, curY: callPillPos.y };
+    },
+    onPanResponderMove: (e) => {
+      const dx = e.nativeEvent.pageX - callPillDrag.current.startX;
+      const dy = e.nativeEvent.pageY - callPillDrag.current.startY;
+      setCallPillPos({
+        x: Math.max(0, Math.min(width - 170, callPillDrag.current.curX + dx)),
+        y: Math.max(0, Math.min(height - 140, callPillDrag.current.curY + dy)),
+      });
+    },
+  }), [callPillPos]);
+
+  const updateTheme = useCallback(async (patchOrFn) => {
+    setTheme((prev) => {
+      const next = normalizeTheme(typeof patchOrFn === 'function' ? patchOrFn(prev) : { ...prev, ...patchOrFn });
+      AsyncStorage.setItem(STORAGE_KEYS.theme, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => { isMounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await clickPlayer.replace(CLICK_SOUND);
+        clickPlayer.volume = 0;
+        clickPlayer.play();
+        setTimeout(() => {
+          if (cancelled) return;
+          try { clickPlayer.pause(); clickPlayer.volume = 1; clickReady.current = true; } catch (e) {}
+        }, 180);
+      } catch (e) {}
+    })();
+    return () => { cancelled = true; };
+  }, [clickPlayer]);
+
+  useEffect(() => {
+    if (isInCall) callTimer.current = setInterval(() => setCallDuration((p) => p + 1), 1000);
+    else { clearInterval(callTimer.current); setCallDuration(0); }
+    return () => clearInterval(callTimer.current);
+  }, [isInCall]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        // Всегда начинаем с чистого состояния комнат/звонков при холодном старте
+        setScreen('main');
+        setIsInRoom(false);
+        setRoomMinimized(false);
+        setRoomCode('');
+        setRoomName('');
+        setIsInCall(false);
+        setCallMinimized(false);
+
+        let sc = await AsyncStorage.getItem(STORAGE_KEYS.callsign);
+        if (!sc) { sc = genCallsign(); await AsyncStorage.setItem(STORAGE_KEYS.callsign, sc); }
+        setMyLocalIp(sc);
+
+        let code = await AsyncStorage.getItem(STORAGE_KEYS.code);
+        if (!code) { code = genUserId(); await AsyncStorage.setItem(STORAGE_KEYS.code, code); }
+        setUserCode(code);
+
+        const sn = await AsyncStorage.getItem(STORAGE_KEYS.name);
+        if (sn) setName(sn); else setShowOnboarding(true);
+
+        const sa = await AsyncStorage.getItem(STORAGE_KEYS.avatar);
+        if (sa) setAvatar(sa);
+        const sNote = await AsyncStorage.getItem(STORAGE_KEYS.note);
+        if (sNote) setNote(sNote);
+        const sc2 = await AsyncStorage.getItem(STORAGE_KEYS.contacts);
+        if (sc2) setContacts(JSON.parse(sc2));
+        const sl = await AsyncStorage.getItem(STORAGE_KEYS.lobbies);
+        if (sl) setLobbies(JSON.parse(sl));
+        const sg = await AsyncStorage.getItem(STORAGE_KEYS.language);
+        if (sg === 'ru' || sg === 'en') setLanguage(sg);
+        const sb = await AsyncStorage.getItem(STORAGE_KEYS.blocked);
+        if (sb) setBlocked(JSON.parse(sb));
+        const spm = await AsyncStorage.getItem(STORAGE_KEYS.privateMessages);
+        if (spm) setPrivateMessages(JSON.parse(spm));
+
+        const rawTheme = await AsyncStorage.getItem(STORAGE_KEYS.theme);
+        if (rawTheme) {
+          setTheme(normalizeTheme(JSON.parse(rawTheme)));
+        }
+        setThemeLoaded(true);
+
+        const url = await loadSignalUrl();
+        setSignalUrlInput(url || '');
+        setSignalStatus(url ? 'configured' : 'local');
+      } catch (e) {
+        setThemeLoaded(true);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!themeLoaded) return;
+    AsyncStorage.setItem(STORAGE_KEYS.theme, JSON.stringify(normalizeTheme(theme))).catch(() => {});
+  }, [theme, themeLoaded]);
+
+  useEffect(() => {
+    if (!userCode || !name) return;
+    registerUser(userCode, { name, avatar, callsign: myLocalIp });
+    const iv = setInterval(() => updateUser(userCode, { lastSeen: Date.now() }), 30000);
+    return () => clearInterval(iv);
+  }, [userCode, name, avatar, myLocalIp]);
+
+  const cleanupRoomListeners = useCallback(() => {
+    if (unsubParticipants.current) { try { unsubParticipants.current(); } catch (e) {} unsubParticipants.current = null; }
+    if (unsubMessages.current) { try { unsubMessages.current(); } catch (e) {} unsubMessages.current = null; }
+    if (unsubSignal.current) { try { unsubSignal.current(); } catch (e) {} unsubSignal.current = null; }
+  }, []);
+
+  const cleanupRoom = useCallback(async () => {
+    cleanupRoomListeners();
+    if (roomCode && userCode) {
+      try { await fbLeaveRoom(roomCode, userCode); await clearSignals(roomCode, userCode); } catch (e) {}
+    }
+    if (peerConnection.current) { try { peerConnection.current.close(); } catch (e) {} peerConnection.current = null; }
+    if (localStreamRef.current) { try { localStreamRef.current.getTracks().forEach((x) => x.stop()); } catch (e) {} localStreamRef.current = null; }
+    if (remoteStreamRef.current) { try { remoteStreamRef.current.getTracks().forEach((x) => x.stop()); } catch (e) {} remoteStreamRef.current = null; }
+    setRoomParticipants([]);
+    setRoomChatMessages([]);
+    setIsInRoom(false);
+    setIsInCall(false);
+    setCallMinimized(false);
+    setRoomCode('');
+    setRoomName('');
+    setRoomMinimized(false);
+    setRemoteMicStates({});
+  }, [cleanupRoomListeners, roomCode, userCode]);
+
+  const startRoomListeners = useCallback(async (roomId) => {
+    cleanupRoomListeners();
+    try {
+      if (!peerConnection.current && localStreamRef.current) {
+        peerConnection.current = new RTCPeerConnection({ iceServers: DEFAULT_ICE_SERVERS });
+        localStreamRef.current.getTracks().forEach((x) => peerConnection.current.addTrack(x, localStreamRef.current));
+        peerConnection.current.onicecandidate = (ev) => {
+          if (ev.candidate && roomId) sendSignal(roomId, userCode, { candidate: ev.candidate });
+        };
+        peerConnection.current.ontrack = (ev) => {
+          if (ev.streams && ev.streams[0]) remoteStreamRef.current = ev.streams[0];
+        };
+      }
+    } catch (e) {}
+
+    unsubParticipants.current = onParticipants(roomId, (l) => setRoomParticipants(l));
+    unsubMessages.current = onRoomMessages(roomId, (l) => {
+      setRoomChatMessages(l.map((m) => ({
+        ...m,
+        isMe: m.peerId === userCode,
+        time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '',
+      })));
+      setTimeout(() => { try { roomChatFlatListRef.current?.scrollToEnd({ animated: false }); } catch (e) {} }, 100);
+    });
+    unsubSignal.current = onSignal(roomId, userCode, async (sig) => {
+      try {
+        if (!peerConnection.current) return;
+        if (sig.type === 'offer') {
+          await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
+          const a = await peerConnection.current.createAnswer();
+          await peerConnection.current.setLocalDescription(a);
+          await sendSignal(roomId, userCode, { type: 'answer', signal: a });
+        } else if (sig.type === 'answer') {
+          await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
+        } else if (sig.candidate) {
+          await peerConnection.current.addIceCandidate(new RTCIceCandidate(sig.candidate));
+        } else if (sig.type === 'micState') {
+          setRemoteMicStates((prev) => ({ ...prev, [sig.from]: sig.micOn }));
+        }
+      } catch (e) {}
+    });
+  }, [cleanupRoomListeners, userCode]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background') {
+        cleanupRoomListeners();
+        setSignalStatus('background');
+      } else if (nextState === 'active') {
+        const curUrl = getSignalUrl();
+        setSignalStatus(curUrl ? 'configured' : 'local');
+        if (isInRoom && roomCode) startRoomListeners(roomCode);
+      }
+    });
+    return () => sub.remove();
+  }, [cleanupRoomListeners, isInRoom, roomCode, startRoomListeners]);
+
+  const playClick = useCallback(() => {
+    if (!clickReady.current) return;
+    const n = Date.now();
+    if (n - lastClickAt.current < 40 || clickBusy.current) return;
+    lastClickAt.current = n;
+    clickBusy.current = true;
+    try { clickPlayer.seekTo(0); clickPlayer.play(); } catch (e) {}
+    setTimeout(() => { clickBusy.current = false; }, 70);
+  }, [clickPlayer]);
+
+  const showConnectionToast = (message, type = 'success') => {
+    setConnectionToast({ message, type });
+    setTimeout(() => setConnectionToast(null), 2500);
+  };
+
+  const copyToClipboard = (text) => {
+    playClick();
+    Clipboard.setString(text);
+    showConnectionToast(`${t.copied}: ${text}`);
+  };
+
+  const savePrivateMessages = async (nm) => {
+    setPrivateMessages(nm);
+    try { await AsyncStorage.setItem(STORAGE_KEYS.privateMessages, JSON.stringify(nm)); } catch (e) {}
+  };
+
+  const handleSaveSignalUrl = async () => {
+    playClick();
+    await setSignalUrl(signalUrlInput);
+    const activeUrl = getSignalUrl();
+    setSignalStatus(activeUrl ? 'configured' : 'local');
+    showConnectionToast(activeUrl ? `${t.signalStatus}: ${activeUrl}` : `${t.signalStatus}: local`);
     if (isInRoom && roomCode) startRoomListeners(roomCode);
   };
 
@@ -167,10 +659,11 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
       const nl = { id: roomId, title, ip: myLocalIp, players: 1, max: 15 };
       const u = [nl, ...lobbies];
       setLobbies(u);
-      await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(u));
+      await AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
       setRoomCode(roomId);
       setRoomName(title);
       setIsInRoom(true);
+      setRoomMinimized(false);
       setShowCreateModal(false);
       setNewRoomName('');
       setScreen('room');
@@ -194,6 +687,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
       setRoomCode(code);
       setRoomName(info.roomName || code);
       setIsInRoom(true);
+      setRoomMinimized(false);
       setShowJoinModal(false);
       setJoinRoomCode('');
       setScreen('room');
@@ -201,7 +695,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
       const nl = { id: code, title: info.roomName || code, ip: myLocalIp, players: 1, max: 15 };
       setLobbies((prev) => {
         const u = [nl, ...prev.filter((l) => l.id !== code)];
-        AsyncStorage.setItem('@vy_lobbies', JSON.stringify(u));
+        AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
         return u;
       });
     } catch (e) {
@@ -219,7 +713,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
     const u = lobbies.filter((l) => l.id !== rid);
     await cleanupRoom();
     setLobbies(u);
-    await AsyncStorage.setItem('@vy_lobbies', JSON.stringify(u));
+    await AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
     setScreen('main');
   };
 
@@ -281,7 +775,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
     }
   };
 
-  const saveLanguage = async (l) => { playClick(); setLanguage(l); await AsyncStorage.setItem('@vy_language', l); };
+  const saveLanguage = async (l) => { playClick(); setLanguage(l); await AsyncStorage.setItem(STORAGE_KEYS.language, l); };
 
   const chatVoicePressIn = async () => {
     if (isRecordingRef.current) return;
@@ -309,7 +803,8 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
       setChatVoiceRecording(false);
       setChatVoiceDuration(0);
       if (d < 1 || !activeChat) return;
-      const vm = { id: Date.now().toString(), text: `🎤 ${fmtTime(d)}`, sender: 'me', time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), isVoice: true, duration: d }; try { await sendPrivateMessage(userCode, activeChat.code, { name, text: `🎤 ${fmtTime(d)}`, isVoice: true, duration: d }); } catch (e) {}
+      const vm = { id: Date.now().toString(), text: `🎤 ${fmtTime(d)}`, sender: 'me', time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), isVoice: true, duration: d };
+      try { await sendPrivateMessage(userCode, activeChat.code, { name, text: `🎤 ${fmtTime(d)}`, isVoice: true, duration: d }); } catch (e) {}
       const cm = privateMessages[activeChat.code] || [];
       savePrivateMessages({ ...privateMessages, [activeChat.code]: [...cm, vm] });
     } catch (e) { setChatVoiceRecording(false); }
@@ -322,7 +817,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.8 });
     if (!r.canceled && r.assets?.[0]?.uri) {
       setAvatar(r.assets[0].uri);
-      await AsyncStorage.setItem('@vy_avatar', r.assets[0].uri);
+      await AsyncStorage.setItem(STORAGE_KEYS.avatar, r.assets[0].uri);
       if (userCode) updateUser(userCode, { avatar: r.assets[0].uri });
     }
   };
@@ -369,7 +864,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
     const nc = { code, name: info?.name || code, lastMsg: t.startChat, time: t.now, online: true, avatar: info?.avatar || null };
     const u = [nc, ...contacts];
     setContacts(u);
-    AsyncStorage.setItem('@vy_contacts', JSON.stringify(u));
+    AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(u));
   };
 
   const blockUser = async (code) => {
@@ -378,10 +873,10 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
     if (!tc) return;
     const u = [...new Set([...blocked, tc])];
     setBlocked(u);
-    await AsyncStorage.setItem('@vy_blocked', JSON.stringify(u));
+    await AsyncStorage.setItem(STORAGE_KEYS.blocked, JSON.stringify(u));
     const uc = contacts.filter((c) => c.code !== tc);
     setContacts(uc);
-    await AsyncStorage.setItem('@vy_contacts', JSON.stringify(uc));
+    await AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(uc));
     if (activeChat?.code === tc) closeChat();
   };
 
@@ -391,7 +886,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
     if (!tc) return;
     const u = blocked.filter((b) => b !== tc);
     setBlocked(u);
-    await AsyncStorage.setItem('@vy_blocked', JSON.stringify(u));
+    await AsyncStorage.setItem(STORAGE_KEYS.blocked, JSON.stringify(u));
   };
 
   const sendChatMessage = async () => {
@@ -426,13 +921,13 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
           <MaterialCommunityIcons name="skull" size={68} color={colors.green} />
           <Text style={styles.logoBig}>voice yok</Text>
           <Text style={styles.mutedCenter}>Придумай ник — его увидят в комнатах</Text>
-          <TextInput style={styles.modalInput} placeholder="Твой ник" placeholderTextColor={colors.muted} value={newNameInput} onChangeText={setNewNameInput} maxLength={20} />
-          <ActionButton style={[styles.primaryBtn, { width: '100%' }]} onPress={async () => {
+          <TextInput style={styles.flatInput} placeholder="Твой ник" placeholderTextColor={colors.muted} value={newNameInput} onChangeText={setNewNameInput} maxLength={20} />
+          <ActionButton style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={async () => {
             const tr = newNameInput.trim();
             if (!tr) return Alert.alert('Введите ник');
             playClick();
             setName(tr);
-            await AsyncStorage.setItem('@vy_name', tr);
+            await AsyncStorage.setItem(STORAGE_KEYS.name, tr);
             setShowOnboarding(false);
             setNewNameInput('');
           }}>
@@ -457,7 +952,263 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
             <View style={styles.rowItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>{t.signalStatus}</Text>
-                <Text style={styles.rowSub}>{signalStatus} {getSignalUrl() ? `· ${getSignalUrl()}` : ''}</Text> </View> </View> <View style={styles.divider} /> <View style={{ padding: 14, gap: 10 }}> <Text style={styles.rowTitle}>{t.signalUrl}</Text> <TextInput style={styles.flatInput} placeholder="https://example.com" placeholderTextColor={colors.muted} value={signalUrlInput} onChangeText={setSignalUrlInput} autoCapitalize="none" /> <Text style={styles.rowSub}>{t.signalUrlHint}</Text> <ActionButton style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={handleSaveSignalUrl}> <Text style={styles.primaryBtnText}>{t.saveUrl}</Text> </ActionButton> </View> </SurfaceCard>  <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}> <View style={styles.rowItem}> <View style={{ flex: 1 }}> <Text style={styles.rowTitle}>{t.glass}</Text> <Text style={styles.rowSub}>{t.glassDesc}</Text> </View> <Switch value={theme.glass} onValueChange={(v) => setTheme((p) => ({ ...p, glass: v }))} trackColor={{ false: colors.card2, true: colors.primary }} /> </View> <View style={styles.divider} /> <View style={{ padding: 14 }}> <Slider label={`${t.glassBlur} (${theme.blur})`} value={theme.blur} min={0} max={100} step={1} onChange={(v) => setTheme((p) => ({ ...p, blur: v }))} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} /> </View> </SurfaceCard>  <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}> <View style={{ padding: 14, gap: 10 }}> <Text style={styles.rowTitle}>{t.design}</Text> <Slider label={t.hue} value={theme.h} min={0} max={360} step={1} onChange={(v) => setTheme((p) => ({ ...p, h: v }))} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} /> <Slider label={t.sat} value={theme.s} min={0} max={1} onChange={(v) => setTheme((p) => ({ ...p, s: v }))} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} /> <Slider label={t.bright} value={theme.l} min={0.25} max={0.8} onChange={(v) => setTheme((p) => ({ ...p, l: v }))} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} /> <ActionButton style={[styles.primaryBtn, { backgroundColor: colors.card2 }]} onPress={() => setTheme(DEFAULT_THEME)}> <Text style={styles.primaryBtnText}>{t.reset}</Text> </ActionButton> </View> </SurfaceCard>  <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}> <View style={{ padding: 14, gap: 10 }}> <Text style={styles.rowTitle}>{t.micTest}</Text> <Text style={styles.rowSub}>{t.micTestDesc}</Text> <ActionButton style={[styles.primaryBtn, { backgroundColor: testRecording ? colors.redSoft : colors.greenSoft }]} onPress={testMic}> <Text style={[styles.primaryBtnText, { color: testRecording ? colors.red : colors.green }]}> {testRecording ? `${t.recording}... ${testDuration}s` : t.micTest} </Text> </ActionButton> </View> </SurfaceCard>  <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}> <TouchableOpacity style={styles.rowItem} onPress={() => saveLanguage('ru')}> <Text style={styles.rowTitle}>🇷🇺 Русский</Text> {language === 'ru' && <Ionicons name="checkmark" size={20} color={colors.green} />} </TouchableOpacity> <View style={styles.divider} /> <TouchableOpacity style={styles.rowItem} onPress={() => saveLanguage('en')}> <Text style={styles.rowTitle}>🇬🇧 English</Text> {language === 'en' && <Ionicons name="checkmark" size={20} color={colors.green} />} </TouchableOpacity> </SurfaceCard> </ScrollView> {callPillEl} </SafeAreaView> ); }  if (screen === 'call') { const others = roomParticipants.filter((p) => p.peerId !== userCode); return ( <SafeAreaView style={styles.container}> <View style={styles.topBar}> <TouchableOpacity style={styles.backBtn} onPress={() => { setCallMinimized(true); setScreen('room'); }}> <Ionicons name="chevron-back" size={24} color={colors.text} /> <Text style={styles.headerTitle}>{t.call} · {fmtTime(callDuration)}</Text> </TouchableOpacity> </View> <View style={styles.callArea}> <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.callCard}> <View style={{ padding: 14, gap: 6 }}> <Text style={styles.rowTitle}>{name}</Text> <Text style={styles.rowSub}>{myLocalIp}</Text> <ActionButton style={{ backgroundColor: myMicOn ? colors.greenSoft : colors.redSoft, marginTop: 8 }} onPress={toggleRoomMic}> <Ionicons name={myMicOn ? 'mic' : 'mic-off'} size={22} color={myMicOn ? colors.green : colors.red} /> </ActionButton> </View> </SurfaceCard> {others.map((p) => ( <SurfaceCard key={p.peerId} glass={theme.glass} intensity={theme.blur} style={styles.callCard}> <View style={{ padding: 14, gap: 6 }}> <Text style={styles.rowTitle}>{p.name}</Text> <Text style={styles.rowSub}>{p.callsign \vert{}\vert{} '—'}</Text> <Text style={{ color: remoteMicStates[p.peerId] !== false ? colors.green : colors.red, fontSize: 12 }}> {remoteMicStates[p.peerId] !== false ? t.micOn : t.micOff} </Text> </View> </SurfaceCard> ))} {others.length === 0 && ( <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.callCard}> <View style={{ padding: 14 }}> <Text style={styles.rowTitle}>{t.peer}</Text> <Text style={styles.rowSub}>{t.waiting}</Text> </View> </SurfaceCard> )} </View> <View style={{ alignItems: 'center', paddingBottom: 32 }}> <ActionButton style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: colors.red, paddingHorizontal: 0 }} onPress={() => { setIsInCall(false); setCallMinimized(false); setScreen('room'); }}> <Ionicons name="call" size={26} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} /> </ActionButton> </View> </SafeAreaView> ); }  if (screen === 'privateChat' && activeChat) { const chatMsgs = (privateMessages[activeChat.code] \vert{}\vert{} []).filter((m) => !m.isRequest \vert{}\vert{} m.isMe); const ls = peerUser ? fmtLastSeen(peerUser.lastSeen) : ''; const isBlocked = blocked.includes(activeChat.code); const chatAvatar = peerUser?.avatar \vert{}\vert{} activeChat?.avatar; return ( <SafeAreaView style={styles.container}> <View style={styles.chatHeader}> <TouchableOpacity onPress={closeChat} style={{ padding: 6 }}> <Ionicons name="arrow-back" size={22} color={colors.text} /> </TouchableOpacity> <TouchableOpacity style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => setShowProfile(true)}> <View style={styles.smallAvatar}> {chatAvatar ? <Image source={{ uri: chatAvatar }} style={styles.fillImg} /> : <Text style={styles.avatarLetter}>{(activeChat.name \vert{}\vert{} '?')[0]}</Text>} </View> <View style={{ flex: 1 }}> <Text style={styles.rowTitle} numberOfLines={1}>{peerUser?.name \vert{}\vert{} activeChat.name}</Text> <Text style={styles.rowSub}>{ls === 'online' ? t.online : ls ? `${t.was} ${ls}` : ''}</Text> </View> </TouchableOpacity> <TouchableOpacity onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }} style={{ padding: 6 }}> <Ionicons name="call" size={20} color={colors.green} /> </TouchableOpacity> <TouchableOpacity onPress={() => setShowChatOptions(true)} style={{ padding: 6 }}> <Ionicons name="ellipsis-vertical" size={20} color={colors.muted} /> </TouchableOpacity> </View> <FlatList ref={chatFlatListRef} data={chatMsgs} keyExtractor={(i) => i.id} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, paddingBottom: 20 }} renderItem={({ item }) => ( <View style={[styles.msgBubble, item.isMe ? styles.msgMe : styles.msgOther]}> <Text style={styles.msgText}>{item.text}</Text> <Text style={styles.msgTime}>{item.time}</Text> </View> )} /> {chatVoiceRecording && ( <View style={styles.recPill}><Text style={{ color: '#fff', fontWeight: '700' }}>🎤 {fmtTime(chatVoiceDuration)}</Text></View> )} <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}> <View style={styles.chatInputBar}> <TextInput style={styles.chatInput} placeholder={t.writeMsg} placeholderTextColor={colors.muted} value={msg} onChangeText={setMsg} multiline /> <TouchableOpacity style={styles.micCircle} onPressIn={chatVoicePressIn} onPressOut={chatVoicePressOut}> <Ionicons name="mic" size={20} color="#fff" /> </TouchableOpacity> <ActionButton style={{ width: 44, height: 44, borderRadius: 22, paddingHorizontal: 0, backgroundColor: msg.trim() ? colors.primary : colors.card2 }} onPress={sendChatMessage}> <Ionicons name="send" size={18} color="#fff" /> </ActionButton> </View> </KeyboardAvoidingView> <Modal visible={showChatOptions} transparent animationType="fade" onRequestClose={() => setShowChatOptions(false)}> <Pressable style={styles.modalBg} onPress={() => setShowChatOptions(false)}> <SurfaceCard style={styles.modalCard}> <View style={{ padding: 12, gap: 6 }}> <TouchableOpacity style={styles.rowItem} onPress={() => { setShowChatOptions(false); blockUser(activeChat.code); }}> <Text style={[styles.rowTitle, { color: isBlocked ? colors.green : colors.red }]}>{isBlocked ? t.unblock : t.block}</Text> </TouchableOpacity> <TouchableOpacity style={styles.rowItem} onPress={() => setShowChatOptions(false)}> <Text style={styles.rowSub}>{t.cancel}</Text> </TouchableOpacity> </View> </SurfaceCard> </Pressable> </Modal> <Modal visible={showProfile} transparent animationType="fade" onRequestClose={() => setShowProfile(false)}> <Pressable style={styles.modalBg} onPress={() => setShowProfile(false)}> <SurfaceCard style={styles.modalCard}> <View style={{ padding: 20, alignItems: 'center', gap: 8 }}> <Text style={styles.modalTitle}>{peerUser?.name \vert{}\vert{} activeChat.name}</Text> <Text style={styles.rowSub}>ID: {activeChat.code}</Text> {peerUser?.callsign && <Text style={{ color: colors.green, fontSize: 12 }}>{t.callsign}: {peerUser.callsign}</Text>} </View> </SurfaceCard> </Pressable> </Modal> </SafeAreaView> ); }  if (screen === 'room' && isInRoom) { return ( <SafeAreaView style={styles.container}> <View style={styles.roomHeader}> <View style={{ flex: 1 }}> <Text style={styles.roomTitle} numberOfLines={1}>{roomName \vert{}\vert{} 'Room'}</Text> <TouchableOpacity onPress={() => copyToClipboard(roomCode)}> <Text style={styles.rowSub}>ID: {roomCode} · {signalStatus}</Text> </TouchableOpacity> </View> <ActionButton style={{ backgroundColor: colors.card2, marginRight: 8 }} onPress={() => { setRoomMinimized(true); setScreen('main'); }}> <Ionicons name="chevron-down" size={20} color={colors.text} /> </ActionButton> <ActionButton style={{ backgroundColor: colors.red }} onPress={leaveRoom}> <Text style={styles.primaryBtnText}>{t.leaveRoom}</Text> </ActionButton> </View> <ScrollView contentContainerStyle={{ padding: 14, gap: 12 }}> <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}> <View style={{ padding: 14, gap: 10 }}> <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}> <Text style={styles.rowTitle}>{t.participants} · {roomParticipants.length} / 15</Text> <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>WebRTC</Text> </View> <View style={{ flexDirection: 'row', gap: 8 }}> <ActionButton style={{ backgroundColor: colors.greenSoft, flex: 1 }} onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }}> <Text style={{ color: colors.green, fontWeight: '700' }}>{t.call}</Text> </ActionButton> <ActionButton style={{ backgroundColor: colors.card2, flex: 1 }} onPress={() => copyToClipboard(roomCode)}> <Text style={{ color: colors.text, fontWeight: '600' }}>{t.copyId}</Text> </ActionButton> <ActionButton style={{ backgroundColor: colors.primarySoft, flex: 1 }} onPress={() => setShowInviteModal(true)}> <Text style={{ color: colors.primary, fontWeight: '700' }}>{t.invite}</Text> </ActionButton> </View> </View> </SurfaceCard> <TouchableOpacity style={styles.expandRow} onPress={() => setParticipantsExpanded(!participantsExpanded)}> <Text style={styles.sectionTitle}>{t.participants}</Text> <Ionicons name={participantsExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} /> </TouchableOpacity> {participantsExpanded && roomParticipants.map((p, idx) => { const isMe = p.peerId === userCode; const ip = p.callsign \vert{}\vert{} myLocalIp; return ( <SurfaceCard key={p.peerId + idx} glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}> <View style={styles.rowItem}> <View style={{ flex: 1 }}> <Text style={styles.rowTitle}>{p.name} {isMe ? `(${t.you})` : ''}</Text>
+                <Text style={styles.rowSub}>{signalStatus} {getSignalUrl() ? `· ${getSignalUrl()}` : ''}</Text>
+              </View>
+            </View>
+            <View style={styles.divider} />
+            <View style={{ padding: 14, gap: 10 }}>
+              <Text style={styles.rowTitle}>{t.signalUrl}</Text>
+              <TextInput
+                style={styles.flatInput}
+                placeholder="https://example.com"
+                placeholderTextColor={colors.muted}
+                value={signalUrlInput}
+                onChangeText={setSignalUrlInput}
+                autoCapitalize="none"
+              />
+              <Text style={styles.rowSub}>{t.signalUrlHint}</Text>
+              <ActionButton style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={handleSaveSignalUrl}>
+                <Text style={styles.primaryBtnText}>{t.saveUrl}</Text>
+              </ActionButton>
+            </View>
+          </SurfaceCard>
+
+          <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
+            <View style={styles.rowItem}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>{t.glass}</Text>
+                <Text style={styles.rowSub}>{t.glassDesc}</Text>
+              </View>
+              <Switch value={theme.glass} onValueChange={(v) => updateTheme({ glass: v })} trackColor={{ false: colors.card2, true: colors.primary }} />
+            </View>
+            <View style={styles.divider} />
+            <View style={{ padding: 14 }}>
+              <Slider label={`${t.glassBlur} (${theme.blur})`} value={theme.blur} min={0} max={100} step={1} onChange={(v) => updateTheme({ blur: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
+            </View>
+          </SurfaceCard>
+
+          <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
+            <View style={{ padding: 14, gap: 10 }}>
+              <Text style={styles.rowTitle}>{t.design}</Text>
+              <Slider label={t.hue} value={theme.h} min={0} max={360} step={1} onChange={(v) => updateTheme({ h: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
+              <Slider label={t.sat} value={theme.s} min={0} max={1} onChange={(v) => updateTheme({ s: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
+              <Slider label={t.bright} value={theme.l} min={0.25} max={0.8} onChange={(v) => updateTheme({ l: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
+              <ActionButton style={[styles.primaryBtn, { backgroundColor: colors.card2 }]} onPress={() => updateTheme(DEFAULT_THEME)}>
+                <Text style={styles.primaryBtnText}>{t.reset}</Text>
+              </ActionButton>
+            </View>
+          </SurfaceCard>
+
+          <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
+            <View style={{ padding: 14, gap: 10 }}>
+              <Text style={styles.rowTitle}>{t.micTest}</Text>
+              <Text style={styles.rowSub}>{t.micTestDesc}</Text>
+              <ActionButton style={[styles.primaryBtn, { backgroundColor: testRecording ? colors.redSoft : colors.greenSoft }]} onPress={testMic}>
+                <Text style={[styles.primaryBtnText, { color: testRecording ? colors.red : colors.green }]}>
+                  {testRecording ? `${t.recording}... ${testDuration}s` : t.micTest}
+                </Text>
+              </ActionButton>
+            </View>
+          </SurfaceCard>
+
+          <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
+            <TouchableOpacity style={styles.rowItem} onPress={() => saveLanguage('ru')}>
+              <Text style={styles.rowTitle}>Русский</Text>
+              {language === 'ru' && <Ionicons name="checkmark" size={20} color={colors.green} />}
+            </TouchableOpacity>
+            <View style={styles.divider} />
+            <TouchableOpacity style={styles.rowItem} onPress={() => saveLanguage('en')}>
+              <Text style={styles.rowTitle}>English</Text>
+              {language === 'en' && <Ionicons name="checkmark" size={20} color={colors.green} />}
+            </TouchableOpacity>
+          </SurfaceCard>
+        </ScrollView>
+        {callPillEl}
+      </SafeAreaView>
+    );
+  }
+
+  if (screen === 'call') {
+    const others = roomParticipants.filter((p) => p.peerId !== userCode);
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => { setCallMinimized(true); setScreen('room'); }}>
+            <Ionicons name="chevron-back" size={24} color={colors.text} />
+            <Text style={styles.headerTitle}>{t.call} · {fmtTime(callDuration)}</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.callArea}>
+          <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.callCard}>
+            <View style={{ padding: 14, gap: 6 }}>
+              <Text style={styles.rowTitle}>{name}</Text>
+              <Text style={styles.rowSub}>{myLocalIp}</Text>
+              <ActionButton style={{ backgroundColor: myMicOn ? colors.greenSoft : colors.redSoft, marginTop: 8 }} onPress={toggleRoomMic}>
+                <Ionicons name={myMicOn ? 'mic' : 'mic-off'} size={22} color={myMicOn ? colors.green : colors.red} />
+              </ActionButton>
+            </View>
+          </SurfaceCard>
+          {others.map((p) => (
+            <SurfaceCard key={p.peerId} glass={theme.glass} intensity={theme.blur} style={styles.callCard}>
+              <View style={{ padding: 14, gap: 6 }}>
+                <Text style={styles.rowTitle}>{p.name}</Text>
+                <Text style={styles.rowSub}>{p.callsign || '—'}</Text>
+                <Text style={{ color: remoteMicStates[p.peerId] !== false ? colors.green : colors.red, fontSize: 12 }}>
+                  {remoteMicStates[p.peerId] !== false ? t.micOn : t.micOff}
+                </Text>
+              </View>
+            </SurfaceCard>
+          ))}
+          {others.length === 0 && (
+            <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.callCard}>
+              <View style={{ padding: 14 }}>
+                <Text style={styles.rowTitle}>{t.peer}</Text>
+                <Text style={styles.rowSub}>{t.waiting}</Text>
+              </View>
+            </SurfaceCard>
+          )}
+        </View>
+        <View style={{ alignItems: 'center', paddingBottom: 32 }}>
+          <ActionButton style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: colors.red, paddingHorizontal: 0 }} onPress={() => { setIsInCall(false); setCallMinimized(false); setScreen('room'); }}>
+            <Ionicons name="call" size={26} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
+          </ActionButton>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (screen === 'privateChat' && activeChat) {
+    const chatMsgs = (privateMessages[activeChat.code] || []).filter((m) => !m.isRequest || m.isMe);
+    const ls = peerUser ? fmtLastSeen(peerUser.lastSeen) : '';
+    const isBlocked = blocked.includes(activeChat.code);
+    const chatAvatar = peerUser?.avatar || activeChat?.avatar;
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.chatHeader}>
+          <TouchableOpacity onPress={closeChat} style={{ padding: 6 }}>
+            <Ionicons name="arrow-back" size={22} color={colors.text} />
+          </TouchableOpacity>
+          <TouchableOpacity style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => setShowProfile(true)}>
+            <View style={styles.smallAvatar}>
+              {chatAvatar ? <Image source={{ uri: chatAvatar }} style={styles.fillImg} /> : <Text style={styles.avatarLetter}>{(activeChat.name || '?')[0]}</Text>}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle} numberOfLines={1}>{peerUser?.name || activeChat.name}</Text>
+              <Text style={styles.rowSub}>{ls === 'online' ? t.online : ls ? `${t.was} ${ls}` : ''}</Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }} style={{ padding: 6 }}>
+            <Ionicons name="call" size={20} color={colors.green} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowChatOptions(true)} style={{ padding: 6 }}>
+            <Ionicons name="ellipsis-vertical" size={20} color={colors.muted} />
+          </TouchableOpacity>
+        </View>
+        <FlatList
+          ref={chatFlatListRef}
+          data={chatMsgs}
+          keyExtractor={(i) => i.id}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 14, paddingBottom: 20 }}
+          renderItem={({ item }) => (
+            <View style={[styles.msgBubble, item.isMe ? styles.msgMe : styles.msgOther]}>
+              <Text style={styles.msgText}>{item.text}</Text>
+              <Text style={styles.msgTime}>{item.time}</Text>
+            </View>
+          )}
+        />
+        {chatVoiceRecording && (
+          <View style={styles.recPill}><Text style={{ color: '#fff', fontWeight: '700' }}>{fmtTime(chatVoiceDuration)}</Text></View>
+        )}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={styles.chatInputBar}>
+            <TextInput style={styles.chatInput} placeholder={t.writeMsg} placeholderTextColor={colors.muted} value={msg} onChangeText={setMsg} multiline />
+            <TouchableOpacity style={styles.micCircle} onPressIn={chatVoicePressIn} onPressOut={chatVoicePressOut}>
+              <Ionicons name="mic" size={20} color="#fff" />
+            </TouchableOpacity>
+            <ActionButton style={{ width: 44, height: 44, borderRadius: 22, paddingHorizontal: 0, backgroundColor: msg.trim() ? colors.primary : colors.card2 }} onPress={sendChatMessage}>
+              <Ionicons name="send" size={18} color="#fff" />
+            </ActionButton>
+          </View>
+        </KeyboardAvoidingView>
+        <Modal visible={showChatOptions} transparent animationType="fade" onRequestClose={() => setShowChatOptions(false)}>
+          <Pressable style={styles.modalBg} onPress={() => setShowChatOptions(false)}>
+            <SurfaceCard style={styles.modalCard}>
+              <View style={{ padding: 12, gap: 6 }}>
+                <TouchableOpacity style={styles.rowItem} onPress={() => { setShowChatOptions(false); blockUser(activeChat.code); }}>
+                  <Text style={[styles.rowTitle, { color: isBlocked ? colors.green : colors.red }]}>{isBlocked ? t.unblock : t.block}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.rowItem} onPress={() => setShowChatOptions(false)}>
+                  <Text style={styles.rowSub}>{t.cancel}</Text>
+                </TouchableOpacity>
+              </View>
+            </SurfaceCard>
+          </Pressable>
+        </Modal>
+        <Modal visible={showProfile} transparent animationType="fade" onRequestClose={() => setShowProfile(false)}>
+          <Pressable style={styles.modalBg} onPress={() => setShowProfile(false)}>
+            <SurfaceCard style={styles.modalCard}>
+              <View style={{ padding: 20, alignItems: 'center', gap: 8 }}>
+                <Text style={styles.modalTitle}>{peerUser?.name || activeChat.name}</Text>
+                <Text style={styles.rowSub}>ID: {activeChat.code}</Text>
+                {peerUser?.callsign && <Text style={{ color: colors.green, fontSize: 12 }}>{t.callsign}: {peerUser.callsign}</Text>}
+              </View>
+            </SurfaceCard>
+          </Pressable>
+        </Modal>
+      </SafeAreaView>
+    );
+  }
+
+  if (screen === 'room' && isInRoom) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.roomHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text>
+            <TouchableOpacity onPress={() => copyToClipboard(roomCode)}>
+              <Text style={styles.rowSub}>ID: {roomCode} · {signalStatus}</Text>
+            </TouchableOpacity>
+          </View>
+          <ActionButton style={{ backgroundColor: colors.card2, marginRight: 8 }} onPress={() => { setRoomMinimized(true); setScreen('main'); }}>
+            <Ionicons name="chevron-down" size={20} color={colors.text} />
+          </ActionButton>
+          <ActionButton style={{ backgroundColor: colors.red }} onPress={leaveRoom}>
+            <Text style={styles.primaryBtnText}>{t.leaveRoom}</Text>
+          </ActionButton>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 14, gap: 12 }}>
+          <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
+            <View style={{ padding: 14, gap: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.rowTitle}>{t.participants} · {roomParticipants.length} / 15</Text>
+                <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>WebRTC</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <ActionButton style={{ backgroundColor: colors.greenSoft, flex: 1 }} onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }}>
+                  <Text style={{ color: colors.green, fontWeight: '700' }}>{t.call}</Text>
+                </ActionButton>
+                <ActionButton style={{ backgroundColor: colors.card2, flex: 1 }} onPress={() => copyToClipboard(roomCode)}>
+                  <Text style={{ color: colors.text, fontWeight: '600' }}>{t.copyId}</Text>
+                </ActionButton>
+                <ActionButton style={{ backgroundColor: colors.primarySoft, flex: 1 }} onPress={() => setShowInviteModal(true)}>
+                  <Text style={{ color: colors.primary, fontWeight: '700' }}>{t.invite}</Text>
+                </ActionButton>
+              </View>
+            </View>
+          </SurfaceCard>
+          <TouchableOpacity style={styles.expandRow} onPress={() => setParticipantsExpanded(!participantsExpanded)}>
+            <Text style={styles.sectionTitle}>{t.participants}</Text>
+            <Ionicons name={participantsExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+          </TouchableOpacity>
+          {participantsExpanded && roomParticipants.map((p, idx) => {
+            const isMe = p.peerId === userCode;
+            const ip = p.callsign || myLocalIp;
+            return (
+              <SurfaceCard key={p.peerId + idx} glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
+                <View style={styles.rowItem}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>{p.name} {isMe ? `(${t.you})` : ''}</Text>
                     <Text style={styles.rowSub}>{ip}</Text>
                   </View>
                   <TouchableOpacity style={styles.ipChip} onPress={() => copyToClipboard(ip)}>
@@ -497,7 +1248,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
                 {contacts.map((c) => (
                   <View key={c.code} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={styles.rowTitle}>{c.name}</Text>
-                    <ActionButton style={{ backgroundColor: colors.primary }} onPress={() => { setShowInviteModal(false); showConnectionToast(`${t.inviteSent}:${c.name}`); }}>
+                    <ActionButton style={{ backgroundColor: colors.primary }} onPress={() => { setShowInviteModal(false); showConnectionToast(`${t.inviteSent}: ${c.name}`); }}>
                       <Text style={styles.primaryBtnText}>{t.invite}</Text>
                     </ActionButton>
                   </View>
@@ -555,7 +1306,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
                   <TouchableOpacity style={styles.delBtn} onPress={() => {
                     const u = lobbies.filter((x) => x.id !== l.id);
                     setLobbies(u);
-                    AsyncStorage.setItem('@vy_lobbies', JSON.stringify(u));
+                    AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
                   }}>
                     <Ionicons name="trash" size={18} color="#fff" />
                   </TouchableOpacity>
@@ -612,7 +1363,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
               </TouchableOpacity>
               <View style={{ flex: 1, gap: 6 }}>
                 <TouchableOpacity onPress={() => { setNewNameInput(name); setShowNameModal(true); }}>
-                  <Text style={styles.profileName}>{name || 'User'} ✎</Text>
+                  <Text style={styles.profileName}>{name || 'User'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => copyToClipboard(userCode)}>
                   <Text style={styles.rowSub}>ID: {userCode}</Text>
@@ -666,7 +1417,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
                     placeholder={t.notePlaceholder}
                     placeholderTextColor={colors.muted}
                     value={note}
-                    onChangeText={(v) => { setNote(v); AsyncStorage.setItem('@vy_note', v); }}
+                    onChangeText={(v) => { setNote(v); AsyncStorage.setItem(STORAGE_KEYS.note, v); }}
                   />
                 </View>
               </SurfaceCard>
@@ -744,7 +1495,7 @@ const genCallsign = () => `10.${Math.floor(Math.random() * 90) + 10}.${Math.floo
                   const tr = newNameInput.trim();
                   if (!tr) return;
                   setName(tr);
-                  await AsyncStorage.setItem('@vy_name', tr);
+                  await AsyncStorage.setItem(STORAGE_KEYS.name, tr);
                   if (userCode) await updateUser(userCode, { name: tr });
                   setShowNameModal(false);
                 }}><Text style={styles.primaryBtnText}>{t.save}</Text></ActionButton>
@@ -819,7 +1570,7 @@ function makeStyles(c) {
     rowTitle: { color: c.text, fontSize: 15, fontWeight: '600' },
     rowSub: { color: c.muted, fontSize: 12, marginTop: 2 },
     divider: { height: 1, backgroundColor: c.border, marginHorizontal: 14 },
-    flatInput: { backgroundColor: c.bg, borderRadius: 14, borderWidth: 1, borderColor: c.border, paddingHorizontal: 14, paddingVertical: 11, color: c.text, fontSize: 14 },
+    flatInput: { backgroundColor: c.bg, borderRadius: 14, borderWidth: 1, borderColor: c.border, paddingHorizontal: 14, paddingVertical: 11, color: c.text, fontSize: 14, width: '100%' },
     primaryBtn: { minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
     primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
     sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
