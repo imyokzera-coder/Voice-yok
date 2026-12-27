@@ -242,10 +242,10 @@ const SurfaceCard = ({ style, children, glass = false, intensity = 36 }) => (
   </View>
 );
 
-const ActionButton = ({ onPress, style, children, disabled = false }) => {
+const ActionButton = ({ onPress, style, wrapperStyle, children, disabled = false }) => {
   const scale = useRef(new Animated.Value(1)).current;
   return (
-    <Animated.View style={{ transform: [{ scale }], flexShrink: 0 }}>
+    <Animated.View style={[{ transform: [{ scale }] }, wrapperStyle]}>
       <Pressable
         disabled={disabled}
         onPressIn={() => {
@@ -906,15 +906,19 @@ export default function App() {
           <Text style={styles.logoBig}>voice yok</Text>
           <Text style={styles.mutedCenter}>Придумай ник — его увидят в комнатах</Text>
           <TextInput style={styles.flatInput} placeholder="Твой ник" placeholderTextColor={colors.muted} value={newNameInput} onChangeText={setNewNameInput} maxLength={20} />
-          <ActionButton style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={async () => {
-            const tr = newNameInput.trim();
-            if (!tr) return Alert.alert('Введите ник');
-            playClick();
-            setName(tr);
-            await AsyncStorage.setItem(STORAGE_KEYS.name, tr);
-            setShowOnboarding(false);
-            setNewNameInput('');
-          }}>
+          <ActionButton
+            wrapperStyle={{ width: '100%' }}
+            style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]}
+            onPress={async () => {
+              const tr = newNameInput.trim();
+              if (!tr) return Alert.alert('Введите ник');
+              playClick();
+              setName(tr);
+              await AsyncStorage.setItem(STORAGE_KEYS.name, tr);
+              setShowOnboarding(false);
+              setNewNameInput('');
+            }}
+          >
             <Text style={styles.primaryBtnText}>Продолжить</Text>
           </ActionButton>
         </View>
@@ -951,7 +955,7 @@ export default function App() {
                 autoCapitalize="none"
               />
               <Text style={styles.rowSub}>{t.signalUrlHint}</Text>
-              <ActionButton style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={handleSaveSignalUrl}>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={handleSaveSignalUrl}>
                 <Text style={styles.primaryBtnText}>{t.saveUrl}</Text>
               </ActionButton>
             </View>
@@ -977,7 +981,7 @@ export default function App() {
               <Slider label={t.hue} value={theme.h} min={0} max={360} step={1} onChange={(v) => updateTheme({ h: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
               <Slider label={t.sat} value={theme.s} min={0} max={1} onChange={(v) => updateTheme({ s: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
               <Slider label={t.bright} value={theme.l} min={0.25} max={0.8} onChange={(v) => updateTheme({ l: v })} color={colors.primary} textColor={colors.muted} trackColor={colors.card2} />
-              <ActionButton style={[styles.primaryBtn, { backgroundColor: colors.card2 }]} onPress={() => updateTheme(DEFAULT_THEME)}>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.card2 }]} onPress={() => updateTheme(DEFAULT_THEME)}>
                 <Text style={styles.primaryBtnText}>{t.reset}</Text>
               </ActionButton>
             </View>
@@ -987,7 +991,7 @@ export default function App() {
             <View style={{ padding: 14, gap: 10 }}>
               <Text style={styles.rowTitle}>{t.micTest}</Text>
               <Text style={styles.rowSub}>{t.micTestDesc}</Text>
-              <ActionButton style={[styles.primaryBtn, { backgroundColor: testRecording ? colors.redSoft : colors.greenSoft }]} onPress={testMic}>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: testRecording ? colors.redSoft : colors.greenSoft }]} onPress={testMic}>
                 <Text style={[styles.primaryBtnText, { color: testRecording ? colors.red : colors.green }]}>
                   {testRecording ? `${t.recording}... ${testDuration}s` : t.micTest}
                 </Text>
@@ -1169,13 +1173,13 @@ export default function App() {
                 <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>WebRTC</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <ActionButton style={{ backgroundColor: colors.greenSoft, flex: 1 }} onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }}>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.greenSoft }} onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }}>
                   <Text style={{ color: colors.green, fontWeight: '700' }}>{t.call}</Text>
                 </ActionButton>
-                <ActionButton style={{ backgroundColor: colors.card2, flex: 1 }} onPress={() => copyToClipboard(roomCode)}>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.card2 }} onPress={() => copyToClipboard(roomCode)}>
                   <Text style={{ color: colors.text, fontWeight: '600' }}>{t.copyId}</Text>
                 </ActionButton>
-                <ActionButton style={{ backgroundColor: colors.primarySoft, flex: 1 }} onPress={() => setShowInviteModal(true)}>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.primarySoft }} onPress={() => setShowInviteModal(true)}>
                   <Text style={{ color: colors.primary, fontWeight: '700' }}>{t.invite}</Text>
                 </ActionButton>
               </View>
@@ -1263,15 +1267,34 @@ export default function App() {
 
       <View style={{ flex: 1 }}>
         {tab === 'home' && (
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 115, gap: 14 }}>
-            <Text style={styles.rowSub}>{t.meshNote}</Text>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 115, gap: 16 }}>
+            <Text style={styles.sectionTitle}>{t.friends}</Text>
+            <View style={styles.friendsRow}>
+              <View style={styles.friendCard}>
+                {avatar ? (
+                  <Image source={{ uri: avatar }} style={styles.friendAvatar} />
+                ) : (
+                  <View style={[styles.friendAvatar, styles.placeholderAvatar]}>
+                    <Ionicons name="person" size={26} color={colors.muted} />
+                  </View>
+                )}
+                <Text style={styles.friendName} numberOfLines={1}>{name || 'User'}</Text>
+              </View>
+              <TouchableOpacity style={[styles.addFriendBtn, { borderColor: colors.primary }]} onPress={() => { playClick(); setTab('chat'); }}>
+                <Ionicons name="add" size={22} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 12 }}>Add</Text>
+              </TouchableOpacity>
+            </View>
+
             <View style={styles.sectionRow}>
               <Text style={styles.sectionTitle}>{t.rooms}</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <ActionButton style={{ backgroundColor: colors.card2 }} onPress={() => setShowJoinModal(true)}>
+                  <Ionicons name="log-in-outline" size={15} color={colors.text} style={{ marginRight: 5 }} />
                   <Text style={styles.primaryBtnText}>{t.joinRoom}</Text>
                 </ActionButton>
                 <ActionButton style={{ backgroundColor: colors.primary }} onPress={() => { setNewRoomName(''); setShowCreateModal(true); }}>
+                  <Ionicons name="add" size={16} color="#fff" style={{ marginRight: 4 }} />
                   <Text style={styles.primaryBtnText}>{t.create}</Text>
                 </ActionButton>
               </View>
@@ -1280,6 +1303,9 @@ export default function App() {
             {lobbies.map((l) => (
               <SurfaceCard key={l.id} glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
                 <View style={styles.rowItem}>
+                  <View style={styles.roomIconBox}>
+                    <Ionicons name="game-controller" size={20} color={colors.primary} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{l.title}</Text>
                     <Text style={styles.rowSub}>{l.players}/{l.max} · {l.id}</Text>
@@ -1337,10 +1363,15 @@ export default function App() {
         )}
 
         {tab === 'profile' && (
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120, gap: 14 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 48, paddingBottom: 120, gap: 16 }}>
             <View style={styles.profileTop}>
               <TouchableOpacity onPress={pickAvatar} style={styles.profileAvatarWrap}>
-                {avatar ? <Image source={{ uri: avatar }} style={styles.fillImg} /> : <Ionicons name="person" size={40} color={colors.muted} />}
+                <View style={styles.profileAvatarCircle}>
+                  {avatar ? <Image source={{ uri: avatar }} style={styles.fillImg} /> : <Ionicons name="person" size={40} color={colors.muted} />}
+                </View>
+                <View style={[styles.avatarPencilBadge, { backgroundColor: colors.primary }]}>
+                  <Ionicons name="pencil" size={14} color="#fff" />
+                </View>
               </TouchableOpacity>
               <View style={{ flex: 1, gap: 6 }}>
                 <TouchableOpacity onPress={() => { setNewNameInput(name); setShowNameModal(true); }}>
@@ -1355,7 +1386,7 @@ export default function App() {
               </View>
             </View>
 
-            <ActionButton style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => { setNewNameInput(name); setShowNameModal(true); }}>
+            <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={() => { setNewNameInput(name); setShowNameModal(true); }}>
               <Text style={styles.primaryBtnText}>{t.changeNick}</Text>
             </ActionButton>
 
@@ -1426,8 +1457,8 @@ export default function App() {
               <Text style={styles.modalTitle}>{t.roomName}</Text>
               <TextInput style={styles.flatInput} placeholder="Например: Deathmatch" placeholderTextColor={colors.muted} value={newRoomName} onChangeText={setNewRoomName} />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowCreateModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.primary }} onPress={createRoom}><Text style={styles.primaryBtnText}>{t.create}</Text></ActionButton>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.card2 }} onPress={() => setShowCreateModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.primary }} onPress={createRoom}><Text style={styles.primaryBtnText}>{t.create}</Text></ActionButton>
               </View>
             </View>
           </SurfaceCard>
@@ -1441,8 +1472,8 @@ export default function App() {
               <Text style={styles.modalTitle}>{t.joinRoom}</Text>
               <TextInput style={styles.flatInput} placeholder={t.roomCode} placeholderTextColor={colors.muted} value={joinRoomCode} onChangeText={setJoinRoomCode} autoCapitalize="characters" />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowJoinModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.green }} onPress={joinRoom}><Text style={styles.primaryBtnText}>{t.joinRoom}</Text></ActionButton>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.card2 }} onPress={() => setShowJoinModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.green }} onPress={joinRoom}><Text style={styles.primaryBtnText}>{t.joinRoom}</Text></ActionButton>
               </View>
             </View>
           </SurfaceCard>
@@ -1456,8 +1487,8 @@ export default function App() {
               <Text style={styles.modalTitle}>{t.changeNick}</Text>
               <TextInput style={styles.flatInput} placeholder={t.newNick} placeholderTextColor={colors.muted} value={newNameInput} onChangeText={setNewNameInput} maxLength={20} />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowNameModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.primary }} onPress={async () => {
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.card2 }} onPress={() => setShowNameModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.primary }} onPress={async () => {
                   const tr = newNameInput.trim();
                   if (!tr) return;
                   setName(tr);
@@ -1475,9 +1506,9 @@ export default function App() {
         <View style={styles.modalBg}>
           <SurfaceCard style={styles.modalCard}>
             <View style={{ padding: 18, gap: 10 }}>
-              <ActionButton style={{ backgroundColor: colors.primary }} onPress={() => { setShowChatMenu(false); setShowPersonalModal(true); }}><Text style={styles.primaryBtnText}>{t.addFriend}</Text></ActionButton>
-              <ActionButton style={{ backgroundColor: colors.card2 }} onPress={() => { setShowChatMenu(false); setShowGroupModal(true); }}><Text style={styles.primaryBtnText}>{t.createGroup}</Text></ActionButton>
-              <ActionButton style={{ backgroundColor: colors.redSoft }} onPress={() => setShowChatMenu(false)}><Text style={[styles.primaryBtnText, { color: colors.red }]}>{t.close}</Text></ActionButton>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={{ width: '100%', backgroundColor: colors.primary }} onPress={() => { setShowChatMenu(false); setShowPersonalModal(true); }}><Text style={styles.primaryBtnText}>{t.addFriend}</Text></ActionButton>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={{ width: '100%', backgroundColor: colors.card2 }} onPress={() => { setShowChatMenu(false); setShowGroupModal(true); }}><Text style={styles.primaryBtnText}>{t.createGroup}</Text></ActionButton>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={{ width: '100%', backgroundColor: colors.redSoft }} onPress={() => setShowChatMenu(false)}><Text style={[styles.primaryBtnText, { color: colors.red }]}>{t.close}</Text></ActionButton>
             </View>
           </SurfaceCard>
         </View>
@@ -1490,8 +1521,8 @@ export default function App() {
               <Text style={styles.modalTitle}>{t.addFriend}</Text>
               <TextInput style={styles.flatInput} placeholder="ID" placeholderTextColor={colors.muted} value={personalId} onChangeText={setPersonalId} autoCapitalize="characters" />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.card2 }} onPress={() => setShowPersonalModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
-                <ActionButton style={{ flex: 1, backgroundColor: colors.primary }} onPress={async () => {
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.card2 }} onPress={() => setShowPersonalModal(false)}><Text style={styles.primaryBtnText}>{t.cancel}</Text></ActionButton>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ width: '100%', backgroundColor: colors.primary }} onPress={async () => {
                   const id = personalId.trim().toUpperCase();
                   if (!id) return;
                   const info = await getUser(id);
@@ -1512,7 +1543,7 @@ export default function App() {
             <View style={{ padding: 20, paddingBottom: 24, gap: 14 }}>
               <Text style={styles.modalTitle}>{t.createGroup}</Text>
               <TextInput style={styles.flatInput} placeholder={t.groupName} placeholderTextColor={colors.muted} value={groupName} onChangeText={setGroupName} />
-              <ActionButton style={{ backgroundColor: colors.primary }} onPress={() => { Alert.alert(t.createGroup, 'В разработке'); setShowGroupModal(false); }}><Text style={styles.primaryBtnText}>{t.create}</Text></ActionButton>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={{ width: '100%', backgroundColor: colors.primary }} onPress={() => { Alert.alert(t.createGroup, 'В разработке'); setShowGroupModal(false); }}><Text style={styles.primaryBtnText}>{t.create}</Text></ActionButton>
             </View>
           </SurfaceCard>
         </View>
@@ -1530,7 +1561,13 @@ function makeStyles(c) {
     logo: { fontSize: 19, fontWeight: '800', color: c.text },
     logoBig: { fontSize: 26, fontWeight: '800', color: c.text, marginTop: 10 },
     headerTitle: { fontSize: 18, fontWeight: '700', color: c.text },
-    gearBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    friendsRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    friendCard: { alignItems: 'center', width: 74 },
+    friendAvatar: { width: 64, height: 64, borderRadius: 32 },
+    placeholderAvatar: { backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    friendName: { color: c.text, fontSize: 12, marginTop: 6, textAlign: 'center' },
+    addFriendBtn: { width: 74, height: 74, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface },
+    roomIconBox: { width: 42, height: 42, borderRadius: 12, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' },
     flatGroup: { backgroundColor: c.surface, borderRadius: 20 },
     rowItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, gap: 12 },
     rowTitle: { color: c.text, fontSize: 15, fontWeight: '600' },
@@ -1538,14 +1575,16 @@ function makeStyles(c) {
     divider: { height: 1, backgroundColor: c.border, marginHorizontal: 14 },
     flatInput: { backgroundColor: c.bg, borderRadius: 14, borderWidth: 1, borderColor: c.border, paddingHorizontal: 14, paddingVertical: 11, color: c.text, fontSize: 14, width: '100%' },
     primaryBtn: { minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-    primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+    primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 14, textAlign: 'center' },
     sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     sectionTitle: { color: c.text, fontSize: 17, fontWeight: '700' },
     empty: { color: c.muted, textAlign: 'center', marginTop: 28 },
     delBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: c.red, alignItems: 'center', justifyContent: 'center' },
     searchRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 4 },
     profileTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-    profileAvatarWrap: { width: 84, height: 84, borderRadius: 42, backgroundColor: c.surface, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+    profileAvatarWrap: { width: 84, height: 84, position: 'relative' },
+    profileAvatarCircle: { width: 84, height: 84, borderRadius: 42, backgroundColor: c.surface, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+    avatarPencilBadge: { position: 'absolute', right: 0, bottom: 0, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.bg },
     profileName: { color: c.text, fontSize: 22, fontWeight: '800' },
     fillImg: { width: '100%', height: '100%' },
     subTabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.border },
