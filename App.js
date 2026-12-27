@@ -370,7 +370,6 @@ export default function App() {
   const [callDuration, setCallDuration] = useState(0);
   const [myMicOn, setMyMicOn] = useState(true);
   const [connectionToast, setConnectionToast] = useState(null);
-  const [buttonFeedback, setButtonFeedback] = useState({});
   const [chatVoiceRecording, setChatVoiceRecording] = useState(false);
   const [chatVoiceDuration, setChatVoiceDuration] = useState(0);
   const [language, setLanguage] = useState('ru');
@@ -428,29 +427,13 @@ export default function App() {
     },
   }), [callPillPos]);
 
-  const clearFeedback = useCallback((key) => {
-    if (!key) return;
-    setButtonFeedback((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  }, []);
-
-  const triggerFeedback = useCallback((key, kind) => {
-    if (!key) return;
-    setButtonFeedback((prev) => ({ ...prev, [key]: kind }));
-  }, []);
-
   const updateTheme = useCallback((patchOrFn) => {
-    clearFeedback('themeSave');
     setTheme((prev) => {
       const next = normalizeTheme(typeof patchOrFn === 'function' ? patchOrFn(prev) : { ...prev, ...patchOrFn });
       AsyncStorage.setItem(STORAGE_KEYS.theme, JSON.stringify(next)).catch(() => {});
       return next;
     });
-  }, [clearFeedback]);
+  }, []);
 
   const showConnectionToast = (message, type = 'success') => {
     setConnectionToast({ message, type });
@@ -461,12 +444,11 @@ export default function App() {
     playClick();
     try {
       await AsyncStorage.setItem(STORAGE_KEYS.theme, JSON.stringify(normalizeTheme(theme)));
-      triggerFeedback('themeSave', 'saved');
       showConnectionToast(`${t.saved}: ${t.design}`);
     } catch (e) {
       showConnectionToast('Ошибка', 'error');
     }
-  }, [theme, t.saved, t.design, triggerFeedback]);
+  }, [theme, t.saved, t.design]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -649,10 +631,9 @@ export default function App() {
     setTimeout(() => { clickBusy.current = false; }, 70);
   }, [clickPlayer]);
 
-  const copyToClipboard = (text, feedbackKey) => {
+  const copyToClipboard = (text) => {
     playClick();
     Clipboard.setString(text);
-    if (feedbackKey) triggerFeedback(feedbackKey, 'copied');
     showConnectionToast(`${t.copied}: ${text}`);
   };
 
@@ -666,21 +647,8 @@ export default function App() {
     await setSignalUrl(signalUrlInput);
     const activeUrl = getSignalUrl();
     setSignalStatus(activeUrl ? 'configured' : 'local');
-    triggerFeedback('signalUrlSave', 'saved');
     showConnectionToast(`${t.saved}: ${activeUrl || 'local'}`);
     if (isInRoom && roomCode) startRoomListeners(roomCode);
-  };
-
-  const renderFeedbackBadge = (key) => {
-    const kind = buttonFeedback[key];
-    if (!kind) return null;
-    const label = kind === 'copied' ? t.copied : t.saved;
-    return (
-      <View style={[styles.feedbackBadge, { backgroundColor: colors.green }]}>
-        <Ionicons name="checkmark" size={12} color="#fff" />
-        <Text style={styles.feedbackBadgeText}>{label}</Text>
-      </View>
-    );
   };
 
   const renderToast = () => connectionToast ? (
@@ -1010,13 +978,12 @@ export default function App() {
                 placeholder="https://example.com"
                 placeholderTextColor={colors.muted}
                 value={signalUrlInput}
-                onChangeText={(v) => { clearFeedback('signalUrlSave'); setSignalUrlInput(v); }}
+                onChangeText={setSignalUrlInput}
                 autoCapitalize="none"
               />
               <Text style={styles.rowSub}>{t.signalUrlHint}</Text>
               <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={handleSaveSignalUrl}>
                 <Text style={styles.primaryBtnText}>{t.saveUrl}</Text>
-                {renderFeedbackBadge('signalUrlSave')}
               </ActionButton>
             </View>
           </SurfaceCard>
@@ -1047,7 +1014,6 @@ export default function App() {
                 </ActionButton>
                 <ActionButton wrapperStyle={{ flex: 1 }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={saveThemeExplicit}>
                   <Text style={styles.primaryBtnText}>{t.save}</Text>
-                  {renderFeedbackBadge('themeSave')}
                 </ActionButton>
               </View>
             </View>
@@ -1223,11 +1189,8 @@ export default function App() {
         <View style={styles.roomHeader}>
           <View style={{ flex: 1 }}>
             <Text style={styles.roomTitle} numberOfLines={1}>{roomName || 'Room'}</Text>
-            <TouchableOpacity onPress={() => copyToClipboard(roomCode, 'roomHeaderId')}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Text style={styles.rowSub}>ID: {roomCode} · {signalStatus}</Text>
-                {renderFeedbackBadge('roomHeaderId')}
-              </View>
+            <TouchableOpacity onPress={() => copyToClipboard(roomCode)}>
+              <Text style={styles.rowSub}>ID: {roomCode} · {signalStatus}</Text>
             </TouchableOpacity>
           </View>
           <ActionButton style={{ backgroundColor: colors.card2, marginRight: 8 }} onPress={() => { setRoomMinimized(true); setScreen('main'); }}>
@@ -1248,10 +1211,8 @@ export default function App() {
                 <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.greenSoft }} onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }}>
                   <Text style={{ color: colors.green, fontWeight: '700' }}>{t.call}</Text>
                 </ActionButton>
-                <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.card2 }} onPress={() => copyToClipboard(roomCode, 'roomCopyId')}>
-                  <Text style={{ color: colors.text, fontWeight: '600' }} numberOfLines={1}>
-                    {buttonFeedback.roomCopyId === 'copied' ? t.copied : t.copyId}
-                  </Text>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.card2 }} onPress={() => copyToClipboard(roomCode)}>
+                  <Text style={{ color: colors.text, fontWeight: '600' }} numberOfLines={1}>{t.copyId}</Text>
                 </ActionButton>
                 <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.primarySoft }} onPress={() => setShowInviteModal(true)}>
                   <Text style={{ color: colors.primary, fontWeight: '700' }}>{t.invite}</Text>
@@ -1267,7 +1228,6 @@ export default function App() {
             const isMe = p.peerId === userCode;
             const ip = p.callsign || myLocalIp;
             const pAvatar = isMe ? avatar : p.avatar;
-            const fbKey = `roomIp_${p.peerId}_${idx}`;
             return (
               <View key={p.peerId + idx} style={[styles.participantCard, { borderColor: isMe ? colors.primary : colors.border }]}>
                 <View style={styles.participantTop}>
@@ -1288,11 +1248,9 @@ export default function App() {
                 </View>
                 <View style={styles.participantDivider} />
                 <View style={styles.participantBottom}>
-                  <TouchableOpacity style={[styles.ipPillBtn, { backgroundColor: colors.green }]} onPress={() => copyToClipboard(ip, fbKey)}>
-                    <Text style={styles.ipPillText}>
-                      {buttonFeedback[fbKey] === 'copied' ? t.copied : ip}
-                    </Text>
-                    <Ionicons name={buttonFeedback[fbKey] === 'copied' ? 'checkmark' : 'copy-outline'} size={15} color="#fff" />
+                  <TouchableOpacity style={[styles.ipPillBtn, { backgroundColor: colors.green }]} onPress={() => copyToClipboard(ip)}>
+                    <Text style={styles.ipPillText}>{ip}</Text>
+                    <Ionicons name="copy-outline" size={15} color="#fff" />
                   </TouchableOpacity>
                   {isMe && (
                     <View style={[styles.youBadge, { backgroundColor: colors.primary }]}>
@@ -1479,17 +1437,11 @@ export default function App() {
                 <TouchableOpacity onPress={() => { setNewNameInput(name); setShowNameModal(true); }}>
                   <Text style={styles.profileName}>{name || 'User'}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => copyToClipboard(userCode, 'profileId')}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Text style={styles.rowSub}>ID: {userCode}</Text>
-                    {renderFeedbackBadge('profileId')}
-                  </View>
+                <TouchableOpacity onPress={() => copyToClipboard(userCode)}>
+                  <Text style={styles.rowSub}>ID: {userCode}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => copyToClipboard(myLocalIp, 'profileCallsign')}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>{t.callsign}: {myLocalIp}</Text>
-                    {renderFeedbackBadge('profileCallsign')}
-                  </View>
+                <TouchableOpacity onPress={() => copyToClipboard(myLocalIp)}>
+                  <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>{t.callsign}: {myLocalIp}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1598,7 +1550,7 @@ export default function App() {
                 placeholder={t.newNick}
                 placeholderTextColor={colors.muted}
                 value={newNameInput}
-                onChangeText={(v) => { clearFeedback('nickSave'); setNewNameInput(v); }}
+                onChangeText={setNewNameInput}
                 maxLength={20}
               />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
@@ -1610,11 +1562,10 @@ export default function App() {
                   setName(tr);
                   await AsyncStorage.setItem(STORAGE_KEYS.name, tr);
                   if (userCode) await updateUser(userCode, { name: tr });
-                  triggerFeedback('nickSave', 'saved');
                   showConnectionToast(`${t.saved}: ${tr}`);
                   setShowNameModal(false);
                 }}>
-                  <Text style={styles.primaryBtnText}>{buttonFeedback.nickSave === 'saved' ? t.saved : t.save}</Text>
+                  <Text style={styles.primaryBtnText}>{t.save}</Text>
                 </ActionButton>
               </View>
             </View>
@@ -1644,7 +1595,7 @@ export default function App() {
                 placeholder="ID"
                 placeholderTextColor={colors.muted}
                 value={personalId}
-                onChangeText={(v) => { clearFeedback('friendSave'); setPersonalId(v); }}
+                onChangeText={setPersonalId}
                 autoCapitalize="characters"
               />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
@@ -1656,14 +1607,13 @@ export default function App() {
                   const info = await getUser(id);
                   if (info) {
                     addContactByCode(id, info);
-                    triggerFeedback('friendSave', 'saved');
                     showConnectionToast(`${t.saved}: ${info.name || id}`);
                     setPersonalId('');
                     setShowPersonalModal(false);
                     openPrivateChat({ code: id, name: info.name, avatar: info.avatar });
                   } else Alert.alert('Не найден');
                 }}>
-                  <Text style={styles.primaryBtnText}>{buttonFeedback.friendSave === 'saved' ? t.saved : t.save}</Text>
+                  <Text style={styles.primaryBtnText}>{t.save}</Text>
                 </ActionButton>
               </View>
             </View>
@@ -1709,10 +1659,8 @@ function makeStyles(c) {
     divider: { height: 1, backgroundColor: c.border, marginHorizontal: 14 },
     flatInput: { backgroundColor: c.bg, borderRadius: 14, borderWidth: 1, borderColor: c.border, paddingHorizontal: 14, paddingVertical: 11, color: c.text, fontSize: 14, width: '100%' },
     onboardingInput: { backgroundColor: c.card2, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.22)', paddingHorizontal: 16, paddingVertical: 13, color: c.text, fontSize: 15, width: '100%' },
-    primaryBtn: { minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, gap: 6 },
+    primaryBtn: { minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
     primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 14, textAlign: 'center' },
-    feedbackBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
-    feedbackBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
     sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     sectionTitle: { color: c.text, fontSize: 17, fontWeight: '700' },
     empty: { color: c.muted, textAlign: 'center', marginTop: 28 },
