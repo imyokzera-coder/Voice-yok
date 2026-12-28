@@ -34,6 +34,7 @@ import {
 } from './src/signalCore';
 
 globalThis.__WEBRTC__ = { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate };
+globalThis.__MEDIA_DEVICES__ = mediaDevices;
 
 const DEFAULT_SIGNALING_URL = 'https://Voice-yok-proxy-production.up.railway.app';
 
@@ -370,7 +371,7 @@ export default function App() {
   const [searchId, setSearchId] = useState('');
   const [isInCall, setIsInCall] = useState(false);
   const [callMinimized, setCallMinimized] = useState(false);
-  const [callPillPos, setCallPillPos] = useState({ x: 20, y: 100 });
+  const [callPillPos, setCallPillPos] = useState({ x: 20, y: 180 });
   const [roomMinimized, setRoomMinimized] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [myMicOn, setMyMicOn] = useState(true);
@@ -416,7 +417,7 @@ export default function App() {
   const callTimer = useRef(null);
   const isMounted = useRef(true);
   const isRecordingRef = useRef(false);
-  const callPillDrag = useRef({ startX: 0, startY: 0, curX: 20, curY: 100 });
+  const callPillDrag = useRef({ startX: 0, startY: 0, curX: 20, curY: 180 });
 
   const callPillPan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -582,6 +583,7 @@ export default function App() {
 
   const startRoomListeners = useCallback(async (roomId) => {
     cleanupRoomListeners();
+    setRoomChatMessages([]);
     const baseUrl = (getSignalUrl() || signalUrlInput || DEFAULT_SIGNALING_URL).trim();
 
     if (baseUrl) {
@@ -594,7 +596,7 @@ export default function App() {
         iceServers: DEFAULT_ICE_SERVERS,
       });
       if (localStreamRef.current) {
-        client.localStream = localStreamRef.current;
+        client.setLocalStream(localStreamRef.current);
       }
       signalingClientRef.current = client;
       client.startLoops({
@@ -610,8 +612,26 @@ export default function App() {
         },
         onRemoteStream: (remoteId, stream) => {
           if (!isMounted.current) return;
+          stream.getAudioTracks?.().forEach((tr) => { tr.enabled = true; });
           remoteStreamRef.current = stream;
           setRemoteStreams((prev) => ({ ...prev, [remoteId]: stream }));
+        },
+        onChatMessage: (m) => {
+          if (!isMounted.current) return;
+          setRoomChatMessages((prev) => {
+            if (prev.some((x) => x.id === m.id)) return prev;
+            const next = [...prev, {
+              ...m,
+              isMe: m.peerId === userCode,
+              time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '',
+            }];
+            setTimeout(() => { try { roomChatFlatListRef.current?.scrollToEnd({ animated: false }); } catch (_) {} }, 60);
+            return next;
+          });
+        },
+        onMicState: (fromId, micOn) => {
+          if (!isMounted.current) return;
+          setRemoteMicStates((prev) => ({ ...prev, [fromId]: micOn }));
         },
       });
     } else {
@@ -646,16 +666,15 @@ export default function App() {
           }
         } catch (e) {}
       });
+      unsubMessages.current = onRoomMessages(roomId, (l) => {
+        setRoomChatMessages(l.map((m) => ({
+          ...m,
+          isMe: m.peerId === userCode,
+          time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '',
+        })));
+        setTimeout(() => { try { roomChatFlatListRef.current?.scrollToEnd({ animated: false }); } catch (e) {} }, 100);
+      });
     }
-
-    unsubMessages.current = onRoomMessages(roomId, (l) => {
-      setRoomChatMessages(l.map((m) => ({
-        ...m,
-        isMe: m.peerId === userCode,
-        time: m.timestamp ? new Date(m.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '',
-      })));
-      setTimeout(() => { try { roomChatFlatListRef.current?.scrollToEnd({ animated: false }); } catch (e) {} }, 100);
-    });
   }, [cleanupRoomListeners, myLocalIp, name, signalUrlInput, userCode]);
 
   const startRoomCall = useCallback(async () => {
@@ -663,13 +682,20 @@ export default function App() {
     setCallMinimized(false);
     setScreen('call');
     try {
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: true,
+        shouldDuckAndroid: false,
+        playThroughEarpieceAndroid: false,
+      });
       if (!localStreamRef.current) {
         localStreamRef.current = await mediaDevices.getUserMedia({ audio: true, video: false });
       }
       localStreamRef.current.getAudioTracks().forEach((t) => { t.enabled = myMicOn; });
       const client = signalingClientRef.current;
       if (client) {
-        client.localStream = localStreamRef.current;
+        client.setLocalStream(localStreamRef.current);
         for (const p of roomParticipants) {
           const remoteId = p.peerId || p.id;
           if (remoteId && remoteId !== userCode) {
@@ -752,6 +778,7 @@ export default function App() {
       setNewRoomName('');
       setScreen('room');
       await startRoomListeners(roomId);
+      if (signalingClientRef.current) signalingClientRef.current.setLocalStream(stream);
     } catch (e) {
       if (e.message === 'ROOM_EXISTS') Alert.alert(t.nameTaken);
       else Alert.alert('Ошибка', e.message || 'Не удалось создать');
@@ -776,6 +803,7 @@ export default function App() {
       setJoinRoomCode('');
       setScreen('room');
       await startRoomListeners(code);
+      if (signalingClientRef.current) signalingClientRef.current.setLocalStream(stream);
       const nl = { id: code, title: info.roomName || code, ip: myLocalIp, players: 1, max: 15 };
       setLobbies((prev) => {
         const u = [nl, ...prev.filter((l) => l.id !== code)];
@@ -806,7 +834,15 @@ export default function App() {
     playClick();
     const text = roomChatInput.trim();
     setRoomChatInput('');
-    try { await sendRoomMessage(roomCode, { peerId: userCode, name, text }); } catch (e) { Alert.alert('Ошибка отправки'); }
+    try {
+      if (signalingClientRef.current) {
+        await signalingClientRef.current.sendChatMessage(text);
+      } else {
+        await sendRoomMessage(roomCode, { peerId: userCode, name, text });
+      }
+    } catch (e) {
+      Alert.alert('Ошибка отправки');
+    }
   };
 
   const toggleRoomMic = () => {
@@ -977,7 +1013,7 @@ export default function App() {
     if (isUnknown) showConnectionToast(t.requestSent);
   };
 
-  const callPillEl = isInCall && callMinimized ? (
+  const callPillEl = isInCall && callMinimized && screen !== 'room' ? (
     <View style={[styles.callPill, { left: callPillPos.x, top: callPillPos.y }]} {...callPillPan.panHandlers}>
       <ActionButton style={{ width: 38, height: 38, borderRadius: 19, paddingHorizontal: 0 }} onPress={() => { setCallMinimized(false); setScreen('call'); }}>
         <Ionicons name="call" size={18} color={colors.green} />
@@ -1346,7 +1382,7 @@ export default function App() {
             ref={roomChatFlatListRef}
             data={roomChatMessages}
             keyExtractor={(i) => i.id}
-            style={{ maxHeight: 140 }}
+            style={{ height: 150 }}
             renderItem={({ item }) => (
               <View style={[styles.msgBubble, item.isMe ? styles.msgMe : styles.msgOther]}>
                 <Text style={{ color: colors.muted, fontSize: 10 }}>{item.name} · {item.time}</Text>
