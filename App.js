@@ -36,7 +36,7 @@ import {
 globalThis.__WEBRTC__ = { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate };
 globalThis.__MEDIA_DEVICES__ = mediaDevices;
 
-const DEFAULT_SIGNALING_URL = 'https://Voice-yok-proxy-production.up.railway.app';
+const DEFAULT_SIGNALING_URL = 'https://voiceyokproxy-ulg6z7j1.back4.app';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -371,7 +371,7 @@ export default function App() {
   const [searchId, setSearchId] = useState('');
   const [isInCall, setIsInCall] = useState(false);
   const [callMinimized, setCallMinimized] = useState(false);
-  const [callPillPos, setCallPillPos] = useState({ x: 20, y: 180 });
+  const [callPillPos, setCallPillPos] = useState({ x: 24, y: 190 });
   const [roomMinimized, setRoomMinimized] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [myMicOn, setMyMicOn] = useState(true);
@@ -417,7 +417,7 @@ export default function App() {
   const callTimer = useRef(null);
   const isMounted = useRef(true);
   const isRecordingRef = useRef(false);
-  const callPillDrag = useRef({ startX: 0, startY: 0, curX: 20, curY: 180 });
+  const callPillDrag = useRef({ startX: 0, startY: 0, curX: 24, curY: 190 });
 
   const callPillPan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -526,13 +526,11 @@ export default function App() {
         }
         setThemeLoaded(true);
 
-        let url = await loadSignalUrl();
-        if (!url) {
-          url = DEFAULT_SIGNALING_URL;
-          await setSignalUrl(url);
-        }
-        setSignalUrlInput(url);
-        setSignalStatus(url ? 'configured' : 'local');
+        const url = await loadSignalUrl();
+        const activeUrl = url && url.includes('railway.app') ? DEFAULT_SIGNALING_URL : (url || DEFAULT_SIGNALING_URL);
+        await setSignalUrl(activeUrl);
+        setSignalUrlInput(activeUrl);
+        setSignalStatus(activeUrl ? 'configured' : 'local');
       } catch (e) {
         setThemeLoaded(true);
       }
@@ -546,8 +544,8 @@ export default function App() {
 
   useEffect(() => {
     if (!userCode || !name) return;
-    registerUser(userCode, { name, avatar, callsign: myLocalIp });
-    const iv = setInterval(() => updateUser(userCode, { lastSeen: Date.now() }), 30000);
+    registerUser(userCode, { name, avatar, callsign: myLocalIp }).catch(() => {});
+    const iv = setInterval(() => updateUser(userCode, { lastSeen: Date.now() }).catch(() => {}), 30000);
     return () => clearInterval(iv);
   }, [userCode, name, avatar, myLocalIp]);
 
@@ -600,6 +598,9 @@ export default function App() {
       }
       signalingClientRef.current = client;
       client.startLoops({
+        onStatusChange: (st) => {
+          if (isMounted.current) setSignalStatus(st);
+        },
         onPeers: (peers) => {
           if (!isMounted.current) return;
           const normalized = (Array.isArray(peers) ? peers : []).map((p) => ({
@@ -709,16 +710,18 @@ export default function App() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'background') {
-        cleanupRoomListeners();
-        setSignalStatus('background');
+        if (!isInCall) {
+          cleanupRoomListeners();
+          setSignalStatus('background');
+        }
       } else if (nextState === 'active') {
         const curUrl = getSignalUrl();
         setSignalStatus(curUrl ? 'configured' : 'local');
-        if (isInRoom && roomCode) startRoomListeners(roomCode);
+        if (isInRoom && roomCode && !signalingClientRef.current) startRoomListeners(roomCode);
       }
     });
     return () => sub.remove();
-  }, [cleanupRoomListeners, isInRoom, roomCode, startRoomListeners]);
+  }, [cleanupRoomListeners, isInCall, isInRoom, roomCode, startRoomListeners]);
 
   const playClick = useCallback(() => {
     if (!clickReady.current) return;
@@ -765,7 +768,7 @@ export default function App() {
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
-      await fbCreateRoom(roomId, title, user);
+      try { await fbCreateRoom(roomId, title, user); } catch (_) {}
       const nl = { id: roomId, title, ip: myLocalIp, players: 1, max: 15 };
       const u = [nl, ...lobbies];
       setLobbies(u);
@@ -780,8 +783,7 @@ export default function App() {
       await startRoomListeners(roomId);
       if (signalingClientRef.current) signalingClientRef.current.setLocalStream(stream);
     } catch (e) {
-      if (e.message === 'ROOM_EXISTS') Alert.alert(t.nameTaken);
-      else Alert.alert('Ошибка', e.message || 'Не удалось создать');
+      Alert.alert('Ошибка', e.message || 'Не удалось создать');
       if (localStreamRef.current) { localStreamRef.current.getTracks().forEach((x) => x.stop()); localStreamRef.current = null; }
     }
   };
@@ -794,7 +796,8 @@ export default function App() {
     try {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
-      const info = await fbJoinRoom(code, user);
+      let info = { roomName: code };
+      try { info = await fbJoinRoom(code, user); } catch (_) {}
       setRoomCode(code);
       setRoomName(info.roomName || code);
       setIsInRoom(true);
@@ -811,9 +814,7 @@ export default function App() {
         return u;
       });
     } catch (e) {
-      if (e.message === 'ROOM_NOT_FOUND') Alert.alert('Комната не найдена');
-      else if (e.message === 'ROOM_FULL') Alert.alert(t.roomFull);
-      else Alert.alert('Ошибка', e.message || 'Не удалось войти');
+      Alert.alert('Ошибка', e.message || 'Не удалось войти');
       if (localStreamRef.current) { localStreamRef.current.getTracks().forEach((x) => x.stop()); localStreamRef.current = null; }
     }
   };
@@ -940,7 +941,7 @@ export default function App() {
     if (!r.canceled && r.assets?.[0]?.uri) {
       setAvatar(r.assets[0].uri);
       await AsyncStorage.setItem(STORAGE_KEYS.avatar, r.assets[0].uri);
-      if (userCode) updateUser(userCode, { avatar: r.assets[0].uri });
+      if (userCode) updateUser(userCode, { avatar: r.assets[0].uri }).catch(() => {});
     }
   };
 
@@ -954,7 +955,7 @@ export default function App() {
     setShowChatOptions(false);
     if (unsubPeer.current) { try { unsubPeer.current(); } catch (e) {} unsubPeer.current = null; }
     if (unsubPriv.current) { try { unsubPriv.current(); } catch (e) {} unsubPriv.current = null; }
-    unsubPeer.current = onUser(c.code, (u) => { if (isMounted.current) setPeerUser(u); });
+    unsubPeer.current = onUser(c.code, (u) => { if (isMounted.current && u) setPeerUser(u); });
     unsubPriv.current = onPrivateMessages(userCode, c.code, (list) => {
       if (!isMounted.current) return;
       const mapped = list.map((m) => {
@@ -1013,7 +1014,7 @@ export default function App() {
     if (isUnknown) showConnectionToast(t.requestSent);
   };
 
-  const callPillEl = isInCall && callMinimized && screen !== 'room' ? (
+  const callPillEl = isInCall && callMinimized ? (
     <View style={[styles.callPill, { left: callPillPos.x, top: callPillPos.y }]} {...callPillPan.panHandlers}>
       <ActionButton style={{ width: 38, height: 38, borderRadius: 19, paddingHorizontal: 0 }} onPress={() => { setCallMinimized(false); setScreen('call'); }}>
         <Ionicons name="call" size={18} color={colors.green} />
@@ -1511,9 +1512,9 @@ export default function App() {
                 onSubmitEditing={async () => {
                   const id = searchId.trim().toUpperCase();
                   if (!id) return;
-                  const info = await getUser(id);
+                  const info = await getUser(id).catch(() => null);
                   if (info) { addContactByCode(id, info); setSearchId(''); openPrivateChat({ code: id, name: info.name, avatar: info.avatar }); }
-                  else Alert.alert('Не найден');
+                  else { addContactByCode(id, { name: id }); setSearchId(''); openPrivateChat({ code: id, name: id }); }
                 }}
               />
               <ActionButton style={{ width: 44, height: 44, borderRadius: 22, paddingHorizontal: 0, backgroundColor: colors.primary }} onPress={() => setShowChatMenu(true)}>
@@ -1676,7 +1677,7 @@ export default function App() {
                   playClick();
                   setName(tr);
                   await AsyncStorage.setItem(STORAGE_KEYS.name, tr);
-                  if (userCode) await updateUser(userCode, { name: tr });
+                  if (userCode) await updateUser(userCode, { name: tr }).catch(() => {});
                   showConnectionToast(`${t.saved}: ${tr}`);
                   setShowNameModal(false);
                 }}>
@@ -1719,14 +1720,12 @@ export default function App() {
                   const id = personalId.trim().toUpperCase();
                   if (!id) return;
                   playClick();
-                  const info = await getUser(id);
-                  if (info) {
-                    addContactByCode(id, info);
-                    showConnectionToast(`${t.saved}: ${info.name || id}`);
-                    setPersonalId('');
-                    setShowPersonalModal(false);
-                    openPrivateChat({ code: id, name: info.name, avatar: info.avatar });
-                  } else Alert.alert('Не найден');
+                  const info = await getUser(id).catch(() => null);
+                  addContactByCode(id, info || { name: id });
+                  showConnectionToast(`${t.saved}: ${info?.name || id}`);
+                  setPersonalId('');
+                  setShowPersonalModal(false);
+                  openPrivateChat({ code: id, name: info?.name || id, avatar: info?.avatar || null });
                 }}>
                   <Text style={styles.primaryBtnText}>{t.save}</Text>
                 </ActionButton>
