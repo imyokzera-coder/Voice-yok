@@ -1,4 +1,10 @@
-const DEFAULT_BASE_URL = 'https://Voice-yok-proxy-production.up.railway.app';
+const DEFAULT_BASE_URL = 'https://voiceyokproxy-ulg6z7j1.back4.app';
+
+function fetchWithTimeout(url, options = {}, timeoutMs = 3500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
 
 export class SignalingClient {
   constructor({ baseUrl = DEFAULT_BASE_URL, roomId, peerId, name, callsign, iceServers }) {
@@ -15,6 +21,13 @@ export class SignalingClient {
     this.pollTimer = null;
     this.stateTimer = null;
     this.chatTimer = null;
+
+    this._busyJoin = false;
+    this._busyState = false;
+    this._busyPoll = false;
+    this._busyChat = false;
+    this._failCount = 0;
+
     this.pcs = new Map();
     this.pendingCandidates = new Map();
     this.localStream = null;
@@ -22,30 +35,58 @@ export class SignalingClient {
     this.onRemoteStream = null;
     this.onChatMessage = null;
     this.onMicState = null;
+    this.onStatusChange = null;
     this._seenChatIds = new Set();
   }
 
+  _setStatus(status) {
+    this.onStatusChange?.(status);
+  }
+
   async join() {
-    const res = await fetch(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/join`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ peerId: this.peerId, name: this.name, callsign: this.callsign }),
-    });
-    if (!res.ok) throw new Error(`join failed: ${res.status}`);
-    const data = await res.json();
-    this.onPeers?.(data.peers || []);
-    return data.peers || [];
+    if (this._busyJoin) return [];
+    this._busyJoin = true;
+    try {
+      const res = await fetchWithTimeout(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ peerId: this.peerId, name: this.name, callsign: this.callsign }),
+      });
+      if (!res.ok) throw new Error(`join failed: ${res.status}`);
+      const data = await res.json();
+      this._failCount = 0;
+      this._setStatus('online');
+      this.onPeers?.(data.peers || []);
+      return data.peers || [];
+    } catch (e) {
+      this._failCount += 1;
+      this._setStatus(e?.name === 'AbortError' ? 'timeout' : 'offline');
+      return [];
+    } finally {
+      this._busyJoin = false;
+    }
   }
 
   async fetchState() {
-    const res = await fetch(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/state`);
-    if (!res.ok) return;
-    const data = await res.json();
-    this.onPeers?.(data.peers || []);
+    if (this._busyState) return;
+    this._busyState = true;
+    try {
+      const res = await fetchWithTimeout(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/state`);
+      if (!res.ok) throw new Error(`state failed: ${res.status}`);
+      const data = await res.json();
+      this._failCount = 0;
+      this._setStatus('online');
+      this.onPeers?.(data.peers || []);
+    } catch (e) {
+      this._failCount += 1;
+      this._setStatus(e?.name === 'AbortError' ? 'timeout' : 'offline');
+    } finally {
+      this._busyState = false;
+    }
   }
 
   async sendSignal(to, type, payload) {
-    await fetch(`${this.baseUrl}/signal/send`, {
+    await fetchWithTimeout(`${this.baseUrl}/signal/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ roomId: this.roomId, from: this.peerId, to, type, payload }),
@@ -53,7 +94,7 @@ export class SignalingClient {
   }
 
   async sendChatMessage(text) {
-    const res = await fetch(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/chat`, {
+    const res = await fetchWithTimeout(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ peerId: this.peerId, name: this.name, text }),
@@ -62,31 +103,45 @@ export class SignalingClient {
   }
 
   async pollChat() {
-    const q = new URLSearchParams({ since: String(this.chatSince) });
-    const res = await fetch(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/chat?${q.toString()}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (typeof data.ts === 'number' && data.ts > 0) this.chatSince = data.ts;
-    for (const m of data.messages || []) {
-      const id = String(m.id || `${m.peerId}-${m.timestamp}-${m.text}`);
-      if (this._seenChatIds.has(id)) continue;
-      this._seenChatIds.add(id);
-      this.onChatMessage?.({ ...m, id });
+    if (this._busyChat) return;
+    this._busyChat = true;
+    try {
+      const q = new URLSearchParams({ since: String(this.chatSince) });
+      const res = await fetchWithTimeout(`${this.baseUrl}/room/${encodeURIComponent(this.roomId)}/chat?${q.toString()}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.ts === 'number' && data.ts > 0) this.chatSince = data.ts;
+      for (const m of data.messages || []) {
+        const id = String(m.id || `${m.peerId}-${m.timestamp}-${m.text}`);
+        if (this._seenChatIds.has(id)) continue;
+        this._seenChatIds.add(id);
+        this.onChatMessage?.({ ...m, id });
+      }
+    } catch (_) {
+    } finally {
+      this._busyChat = false;
     }
   }
 
   async pollSignals() {
-    const q = new URLSearchParams({
-      roomId: this.roomId,
-      peerId: this.peerId,
-      since: String(this.since),
-    });
-    const res = await fetch(`${this.baseUrl}/signal/poll?${q.toString()}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (typeof data.ts === 'number' && data.ts > 0) this.since = data.ts;
-    for (const sig of data.signals || []) {
-      await this.handleSignal(sig);
+    if (this._busyPoll) return;
+    this._busyPoll = true;
+    try {
+      const q = new URLSearchParams({
+        roomId: this.roomId,
+        peerId: this.peerId,
+        since: String(this.since),
+      });
+      const res = await fetchWithTimeout(`${this.baseUrl}/signal/poll?${q.toString()}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.ts === 'number' && data.ts > 0) this.since = data.ts;
+      for (const sig of data.signals || []) {
+        await this.handleSignal(sig);
+      }
+    } catch (_) {
+    } finally {
+      this._busyPoll = false;
     }
   }
 
@@ -104,11 +159,12 @@ export class SignalingClient {
     }
   }
 
-  startLoops({ onPeers, onRemoteStream, onChatMessage, onMicState } = {}) {
+  startLoops({ onPeers, onRemoteStream, onChatMessage, onMicState, onStatusChange } = {}) {
     this.onPeers = onPeers || this.onPeers;
     this.onRemoteStream = onRemoteStream || this.onRemoteStream;
     this.onChatMessage = onChatMessage || this.onChatMessage;
     this.onMicState = onMicState || this.onMicState;
+    this.onStatusChange = onStatusChange || this.onStatusChange;
 
     this.join().catch(() => {});
     this.fetchState().catch(() => {});
@@ -116,7 +172,10 @@ export class SignalingClient {
     this.pollChat().catch(() => {});
 
     this.heartbeatTimer = setInterval(() => this.join().catch(() => {}), 6000);
-    this.stateTimer = setInterval(() => this.fetchState().catch(() => {}), 2500);
+    this.stateTimer = setInterval(() => {
+      if (this._failCount >= 3) return;
+      this.fetchState().catch(() => {});
+    }, 2500);
     this.pollTimer = setInterval(() => this.pollSignals().catch(() => {}), 900);
     this.chatTimer = setInterval(() => this.pollChat().catch(() => {}), 1000);
   }
