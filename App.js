@@ -11,6 +11,7 @@ import { RTCPeerConnection, mediaDevices, RTCIceCandidate, RTCSessionDescription
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { BlurView } from 'expo-blur';
+import { SignalingClient } from './src/signalingClient';
 import {
   createRoom as fbCreateRoom,
   joinRoom as fbJoinRoom,
@@ -31,6 +32,10 @@ import {
   setSignalUrl,
   getSignalUrl,
 } from './src/signalCore';
+
+globalThis.__WEBRTC__ = { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate };
+
+const DEFAULT_SIGNALING_URL = 'https://Voice-yok-proxy-production.up.railway.app';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -336,8 +341,8 @@ export default function App() {
   const [userCode, setUserCode] = useState('');
   const [avatar, setAvatar] = useState(null);
   const [myLocalIp, setMyLocalIp] = useState('');
-  const [signalUrlInput, setSignalUrlInput] = useState('');
-  const [signalStatus, setSignalStatus] = useState('local');
+  const [signalUrlInput, setSignalUrlInput] = useState(DEFAULT_SIGNALING_URL);
+  const [signalStatus, setSignalStatus] = useState('configured');
   const [contacts, setContacts] = useState([]);
   const [blocked, setBlocked] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
@@ -382,11 +387,13 @@ export default function App() {
   const [pendingRequest, setPendingRequest] = useState(null);
   const [participantsExpanded, setParticipantsExpanded] = useState(true);
   const [remoteMicStates, setRemoteMicStates] = useState({});
+  const [remoteStreams, setRemoteStreams] = useState({});
 
   const colors = useMemo(() => themeToColors(theme), [theme]);
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const t = LANG[language] || LANG.ru;
 
+  const signalingClientRef = useRef(null);
   const peerConnection = useRef(null);
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
@@ -518,8 +525,12 @@ export default function App() {
         }
         setThemeLoaded(true);
 
-        const url = await loadSignalUrl();
-        setSignalUrlInput(url || '');
+        let url = await loadSignalUrl();
+        if (!url) {
+          url = DEFAULT_SIGNALING_URL;
+          await setSignalUrl(url);
+        }
+        setSignalUrlInput(url);
         setSignalStatus(url ? 'configured' : 'local');
       } catch (e) {
         setThemeLoaded(true);
@@ -540,6 +551,10 @@ export default function App() {
   }, [userCode, name, avatar, myLocalIp]);
 
   const cleanupRoomListeners = useCallback(() => {
+    if (signalingClientRef.current) {
+      try { signalingClientRef.current.stopLoops(); } catch (e) {}
+      signalingClientRef.current = null;
+    }
     if (unsubParticipants.current) { try { unsubParticipants.current(); } catch (e) {} unsubParticipants.current = null; }
     if (unsubMessages.current) { try { unsubMessages.current(); } catch (e) {} unsubMessages.current = null; }
     if (unsubSignal.current) { try { unsubSignal.current(); } catch (e) {} unsubSignal.current = null; }
@@ -555,6 +570,7 @@ export default function App() {
     if (remoteStreamRef.current) { try { remoteStreamRef.current.getTracks().forEach((x) => x.stop()); } catch (e) {} remoteStreamRef.current = null; }
     setRoomParticipants([]);
     setRoomChatMessages([]);
+    setRemoteStreams({});
     setIsInRoom(false);
     setIsInCall(false);
     setCallMinimized(false);
@@ -566,20 +582,72 @@ export default function App() {
 
   const startRoomListeners = useCallback(async (roomId) => {
     cleanupRoomListeners();
-    try {
-      if (!peerConnection.current && localStreamRef.current) {
-        peerConnection.current = new RTCPeerConnection({ iceServers: DEFAULT_ICE_SERVERS });
-        localStreamRef.current.getTracks().forEach((x) => peerConnection.current.addTrack(x, localStreamRef.current));
-        peerConnection.current.onicecandidate = (ev) => {
-          if (ev.candidate && roomId) sendSignal(roomId, userCode, { candidate: ev.candidate });
-        };
-        peerConnection.current.ontrack = (ev) => {
-          if (ev.streams && ev.streams[0]) remoteStreamRef.current = ev.streams[0];
-        };
-      }
-    } catch (e) {}
+    const baseUrl = (getSignalUrl() || signalUrlInput || DEFAULT_SIGNALING_URL).trim();
 
-    unsubParticipants.current = onParticipants(roomId, (l) => setRoomParticipants(l));
+    if (baseUrl) {
+      const client = new SignalingClient({
+        baseUrl,
+        roomId,
+        peerId: userCode,
+        name: name || userCode,
+        callsign: myLocalIp || '',
+        iceServers: DEFAULT_ICE_SERVERS,
+      });
+      if (localStreamRef.current) {
+        client.localStream = localStreamRef.current;
+      }
+      signalingClientRef.current = client;
+      client.startLoops({
+        onPeers: (peers) => {
+          if (!isMounted.current) return;
+          const normalized = (Array.isArray(peers) ? peers : []).map((p) => ({
+            ...p,
+            peerId: p.peerId || p.id,
+            name: p.name || p.peerId || p.id,
+            callsign: p.callsign || '',
+          }));
+          setRoomParticipants(normalized);
+        },
+        onRemoteStream: (remoteId, stream) => {
+          if (!isMounted.current) return;
+          remoteStreamRef.current = stream;
+          setRemoteStreams((prev) => ({ ...prev, [remoteId]: stream }));
+        },
+      });
+    } else {
+      try {
+        if (!peerConnection.current && localStreamRef.current) {
+          peerConnection.current = new RTCPeerConnection({ iceServers: DEFAULT_ICE_SERVERS });
+          localStreamRef.current.getTracks().forEach((x) => peerConnection.current.addTrack(x, localStreamRef.current));
+          peerConnection.current.onicecandidate = (ev) => {
+            if (ev.candidate && roomId) sendSignal(roomId, userCode, { candidate: ev.candidate });
+          };
+          peerConnection.current.ontrack = (ev) => {
+            if (ev.streams && ev.streams[0]) remoteStreamRef.current = ev.streams[0];
+          };
+        }
+      } catch (e) {}
+
+      unsubParticipants.current = onParticipants(roomId, (l) => setRoomParticipants(l));
+      unsubSignal.current = onSignal(roomId, userCode, async (sig) => {
+        try {
+          if (!peerConnection.current) return;
+          if (sig.type === 'offer') {
+            await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
+            const a = await peerConnection.current.createAnswer();
+            await peerConnection.current.setLocalDescription(a);
+            await sendSignal(roomId, userCode, { type: 'answer', signal: a });
+          } else if (sig.type === 'answer') {
+            await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
+          } else if (sig.candidate) {
+            await peerConnection.current.addIceCandidate(new RTCIceCandidate(sig.candidate));
+          } else if (sig.type === 'micState') {
+            setRemoteMicStates((prev) => ({ ...prev, [sig.from]: sig.micOn }));
+          }
+        } catch (e) {}
+      });
+    }
+
     unsubMessages.current = onRoomMessages(roomId, (l) => {
       setRoomChatMessages(l.map((m) => ({
         ...m,
@@ -588,24 +656,29 @@ export default function App() {
       })));
       setTimeout(() => { try { roomChatFlatListRef.current?.scrollToEnd({ animated: false }); } catch (e) {} }, 100);
     });
-    unsubSignal.current = onSignal(roomId, userCode, async (sig) => {
-      try {
-        if (!peerConnection.current) return;
-        if (sig.type === 'offer') {
-          await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
-          const a = await peerConnection.current.createAnswer();
-          await peerConnection.current.setLocalDescription(a);
-          await sendSignal(roomId, userCode, { type: 'answer', signal: a });
-        } else if (sig.type === 'answer') {
-          await peerConnection.current.setRemoteDescription(new RTCSessionDescription(sig.signal));
-        } else if (sig.candidate) {
-          await peerConnection.current.addIceCandidate(new RTCIceCandidate(sig.candidate));
-        } else if (sig.type === 'micState') {
-          setRemoteMicStates((prev) => ({ ...prev, [sig.from]: sig.micOn }));
+  }, [cleanupRoomListeners, myLocalIp, name, signalUrlInput, userCode]);
+
+  const startRoomCall = useCallback(async () => {
+    setIsInCall(true);
+    setCallMinimized(false);
+    setScreen('call');
+    try {
+      if (!localStreamRef.current) {
+        localStreamRef.current = await mediaDevices.getUserMedia({ audio: true, video: false });
+      }
+      localStreamRef.current.getAudioTracks().forEach((t) => { t.enabled = myMicOn; });
+      const client = signalingClientRef.current;
+      if (client) {
+        client.localStream = localStreamRef.current;
+        for (const p of roomParticipants) {
+          const remoteId = p.peerId || p.id;
+          if (remoteId && remoteId !== userCode) {
+            await client.callPeer(remoteId, localStreamRef.current, RTCPeerConnection, RTCSessionDescription);
+          }
         }
-      } catch (e) {}
-    });
-  }, [cleanupRoomListeners, userCode]);
+      }
+    } catch (e) {}
+  }, [myMicOn, roomParticipants, userCode]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -743,7 +816,9 @@ export default function App() {
     if (localStreamRef.current) {
       try { localStreamRef.current.getAudioTracks().forEach((x) => { x.enabled = n; }); } catch (e) {}
     }
-    if (roomCode) {
+    if (signalingClientRef.current) {
+      try { signalingClientRef.current.sendSignal(null, 'micState', { from: userCode, micOn: n }); } catch (e) {}
+    } else if (roomCode) {
       try { sendSignal(roomCode, userCode, { type: 'micState', from: userCode, micOn: n }); } catch (e) {}
     }
   };
@@ -975,7 +1050,7 @@ export default function App() {
               <Text style={styles.rowTitle}>{t.signalUrl}</Text>
               <TextInput
                 style={styles.flatInput}
-                placeholder="https://example.com"
+                placeholder={DEFAULT_SIGNALING_URL}
                 placeholderTextColor={colors.muted}
                 value={signalUrlInput}
                 onChangeText={setSignalUrlInput}
@@ -1049,7 +1124,7 @@ export default function App() {
   }
 
   if (screen === 'call') {
-    const others = roomParticipants.filter((p) => p.peerId !== userCode);
+    const others = roomParticipants.filter((p) => (p.peerId || p.id) !== userCode);
     return (
       <SafeAreaView style={styles.container}>
         {renderToast()}
@@ -1069,17 +1144,20 @@ export default function App() {
               </ActionButton>
             </View>
           </SurfaceCard>
-          {others.map((p) => (
-            <SurfaceCard key={p.peerId} glass={theme.glass} intensity={theme.blur} style={styles.callCard}>
-              <View style={{ padding: 14, gap: 6 }}>
-                <Text style={styles.rowTitle}>{p.name}</Text>
-                <Text style={styles.rowSub}>{p.callsign || '—'}</Text>
-                <Text style={{ color: remoteMicStates[p.peerId] !== false ? colors.green : colors.red, fontSize: 12 }}>
-                  {remoteMicStates[p.peerId] !== false ? t.micOn : t.micOff}
-                </Text>
-              </View>
-            </SurfaceCard>
-          ))}
+          {others.map((p) => {
+            const pid = p.peerId || p.id;
+            return (
+              <SurfaceCard key={pid} glass={theme.glass} intensity={theme.blur} style={styles.callCard}>
+                <View style={{ padding: 14, gap: 6 }}>
+                  <Text style={styles.rowTitle}>{p.name}</Text>
+                  <Text style={styles.rowSub}>{p.callsign || '—'}</Text>
+                  <Text style={{ color: remoteMicStates[pid] !== false ? colors.green : colors.red, fontSize: 12 }}>
+                    {remoteStreams[pid] ? 'Аудио ок · ' : ''}{remoteMicStates[pid] !== false ? t.micOn : t.micOff}
+                  </Text>
+                </View>
+              </SurfaceCard>
+            );
+          })}
           {others.length === 0 && (
             <SurfaceCard glass={theme.glass} intensity={theme.blur} style={styles.callCard}>
               <View style={{ padding: 14 }}>
@@ -1208,7 +1286,7 @@ export default function App() {
                 <Text style={{ color: colors.green, fontSize: 12, fontWeight: '700' }}>WebRTC</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.greenSoft }} onPress={() => { setIsInCall(true); setCallMinimized(false); setScreen('call'); }}>
+                <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.greenSoft }} onPress={startRoomCall}>
                   <Text style={{ color: colors.green, fontWeight: '700' }}>{t.call}</Text>
                 </ActionButton>
                 <ActionButton wrapperStyle={{ flex: 1 }} style={{ backgroundColor: colors.card2 }} onPress={() => copyToClipboard(roomCode)}>
@@ -1225,11 +1303,12 @@ export default function App() {
             <Ionicons name={participantsExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
           </TouchableOpacity>
           {participantsExpanded && roomParticipants.map((p, idx) => {
-            const isMe = p.peerId === userCode;
+            const pid = p.peerId || p.id;
+            const isMe = pid === userCode;
             const ip = p.callsign || myLocalIp;
             const pAvatar = isMe ? avatar : p.avatar;
             return (
-              <View key={p.peerId + idx} style={[styles.participantCard, { borderColor: isMe ? colors.primary : colors.border }]}>
+              <View key={(pid || 'peer') + idx} style={[styles.participantCard, { borderColor: isMe ? colors.primary : colors.border }]}>
                 <View style={styles.participantTop}>
                   <View style={styles.participantAvatarWrap}>
                     <View style={[styles.participantAvatar, { backgroundColor: colors.primary }]}>
