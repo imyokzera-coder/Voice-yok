@@ -13,6 +13,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { BlurView } from 'expo-blur';
 import { SignalingClient } from './src/signalingClient';
 import {
+  normalizeSignalUrl,
+  resolveBestSignalUrl,
+  saveManualOverride,
+  loadManualOverride,
+} from './src/signalRegistry';
+import {
   createRoom as fbCreateRoom,
   joinRoom as fbJoinRoom,
   leaveRoom as fbLeaveRoom,
@@ -37,12 +43,6 @@ globalThis.__WEBRTC__ = { RTCPeerConnection, RTCSessionDescription, RTCIceCandid
 globalThis.__MEDIA_DEVICES__ = mediaDevices;
 
 const DEFAULT_SIGNALING_URL = 'https://voice-yok-proxy-production.up.railway.app';
-const CANDIDATE_URLS = [
-  'https://voice-yok-proxy-production.up.railway.app',
-  'https://voiceyokproxy-22tuvse4.back4.app',
-];
-
-const normalizeSignalUrl = (raw) => String(raw || '').trim().replace(/\/+$/, '');
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -70,7 +70,7 @@ const LANG = {
     micTestDesc: 'Нажмите — запишется 3 секунды', recording: 'Запись',
     language: 'ЯЗЫК', signalUrl: 'Адрес узла сигналинга',
     signalUrlHint: 'HTTP/HTTPS-адрес без / на конце (пусто — локальный режим)',
-    saveUrl: 'Сохранить адрес', signalStatus: 'Статус сигналинга',
+    saveUrl: 'Сохранить адрес', autoRefreshNode: 'Автообновить узел', signalStatus: 'Статус сигналинга',
     friends: 'Друзья', rooms: 'Комнаты', create: 'Создать', noRooms: 'Нет комнат',
     addFriend: 'Добавь друга по ID', call: 'Звонок', participants: 'Участники',
     invite: 'Пригласить', copyId: 'Копировать ID', copied: 'Скопировано',
@@ -99,7 +99,7 @@ const LANG = {
     micTestDesc: 'Tap — 3s recording', recording: 'Recording',
     language: 'LANGUAGE', signalUrl: 'Signal node URL',
     signalUrlHint: 'HTTP/HTTPS URL without trailing slash (empty for local mode)',
-    saveUrl: 'Save URL', signalStatus: 'Signal status',
+    saveUrl: 'Save URL', autoRefreshNode: 'Auto-refresh node', signalStatus: 'Signal status',
     friends: 'Friends', rooms: 'Rooms', create: 'Create', noRooms: 'No rooms',
     addFriend: 'Add friend by ID', call: 'Call', participants: 'Participants',
     invite: 'Invite', copyId: 'Copy ID', copied: 'Copied',
@@ -201,24 +201,6 @@ const DEFAULT_ICE_SERVERS = [
   { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
   { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
 ];
-
-async function findWorkingSignalUrl(preferredUrl) {
-  const list = [normalizeSignalUrl(preferredUrl), ...CANDIDATE_URLS].filter(Boolean);
-  const unique = [...new Set(list)];
-
-  for (const base of unique) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-    try {
-      const res = await fetch(`${base}/health`, { signal: controller.signal });
-      if (res.ok) return base;
-    } catch (_) {
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  return null;
-}
 
 function useAudioPlayer() {
   const s = useRef(null);
@@ -551,13 +533,13 @@ export default function App() {
         }
         setThemeLoaded(true);
 
+        const manual = await loadManualOverride();
         const storedUrl = normalizeSignalUrl(await loadSignalUrl());
-        const preferred = storedUrl || DEFAULT_SIGNALING_URL;
-        const resolved = await findWorkingSignalUrl(preferred);
-        const activeUrl = resolved || preferred;
-        await setSignalUrl(activeUrl);
-        setSignalUrlInput(activeUrl);
-        setSignalStatus(resolved ? 'online' : 'configured');
+        const preferred = manual || storedUrl || DEFAULT_SIGNALING_URL;
+        const resolved = await resolveBestSignalUrl({ manualOverride: preferred, preferManual: true });
+        await setSignalUrl(resolved.url);
+        setSignalUrlInput(resolved.url);
+        setSignalStatus(resolved.online ? 'online' : 'timeout');
       } catch (e) {
         setThemeLoaded(true);
       }
@@ -712,18 +694,17 @@ export default function App() {
     }
   }, [cleanupRoomListeners, myLocalIp, name, signalUrlInput, userCode]);
 
-  // Автопереключение на живой узел при timeout / error
   useEffect(() => {
     if (signalStatus !== 'timeout' && signalStatus !== 'error') return;
     let cancelled = false;
     const tId = setTimeout(async () => {
       const current = normalizeSignalUrl(getSignalUrl() || signalUrlInput);
-      const found = await findWorkingSignalUrl(current);
-      if (cancelled || !found || found === current) return;
-      await setSignalUrl(found);
-      setSignalUrlInput(found);
+      const resolved = await resolveBestSignalUrl({ manualOverride: current, preferManual: false });
+      if (cancelled || !resolved.online || resolved.url === current) return;
+      await setSignalUrl(resolved.url);
+      setSignalUrlInput(resolved.url);
       setSignalStatus('online');
-      showConnectionToast(`Узел обновлён: ${found}`);
+      showConnectionToast(`Узел обновлён: ${resolved.url}`);
       if (isInRoom && roomCode) startRoomListeners(roomCode);
     }, 3000);
     return () => { cancelled = true; clearTimeout(tId); };
@@ -799,13 +780,28 @@ export default function App() {
   const handleSaveSignalUrl = async () => {
     playClick();
     const clean = normalizeSignalUrl(signalUrlInput);
+    await saveManualOverride(clean);
     await setSignalUrl(clean);
     setSignalUrlInput(clean);
-    const activeUrl = getSignalUrl();
-    setSignalStatus(activeUrl ? 'configured' : 'local');
-    showConnectionToast(`${t.saved}: ${activeUrl || 'local'}`);
+    setSignalStatus(clean ? 'configured' : 'local');
+    showConnectionToast(`${t.saved}: ${clean || 'local'}`);
     if (isInRoom && roomCode) startRoomListeners(roomCode);
   };
+
+  const handleAutoRefreshNode = useCallback(async () => {
+    playClick();
+    const current = normalizeSignalUrl(getSignalUrl() || signalUrlInput);
+    const resolved = await resolveBestSignalUrl({ manualOverride: current, preferManual: false });
+    await saveManualOverride('');
+    await setSignalUrl(resolved.url);
+    setSignalUrlInput(resolved.url);
+    setSignalStatus(resolved.online ? 'online' : 'timeout');
+    showConnectionToast(
+      resolved.online ? `Узел: ${resolved.url}` : 'Живой узел не найден',
+      resolved.online ? 'success' : 'error'
+    );
+    if (isInRoom && roomCode) startRoomListeners(roomCode);
+  }, [isInRoom, playClick, roomCode, signalUrlInput, startRoomListeners]);
 
   const renderToast = () => connectionToast ? (
     <View style={[styles.toast, { backgroundColor: connectionToast.type === 'success' ? colors.green : colors.red }]}>
@@ -1151,6 +1147,9 @@ export default function App() {
               <Text style={styles.rowSub}>{t.signalUrlHint}</Text>
               <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.primary }]} onPress={handleSaveSignalUrl}>
                 <Text style={styles.primaryBtnText}>{t.saveUrl}</Text>
+              </ActionButton>
+              <ActionButton wrapperStyle={{ width: '100%' }} style={[styles.primaryBtn, { width: '100%', backgroundColor: colors.card2 }]} onPress={handleAutoRefreshNode}>
+                <Text style={styles.primaryBtnText}>{t.autoRefreshNode}</Text>
               </ActionButton>
             </View>
           </SurfaceCard>
