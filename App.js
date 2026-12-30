@@ -36,7 +36,13 @@ import {
 globalThis.__WEBRTC__ = { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate };
 globalThis.__MEDIA_DEVICES__ = mediaDevices;
 
-const DEFAULT_SIGNALING_URL = 'https://voiceyokproxy-22tuvse4.back4.app';
+const DEFAULT_SIGNALING_URL = 'https://voice-yok-proxy-production.up.railway.app';
+const CANDIDATE_URLS = [
+  'https://voice-yok-proxy-production.up.railway.app',
+  'https://voiceyokproxy-22tuvse4.back4.app',
+];
+
+const normalizeSignalUrl = (raw) => String(raw || '').trim().replace(/\/+$/, '');
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -195,6 +201,24 @@ const DEFAULT_ICE_SERVERS = [
   { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
   { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
 ];
+
+async function findWorkingSignalUrl(preferredUrl) {
+  const list = [normalizeSignalUrl(preferredUrl), ...CANDIDATE_URLS].filter(Boolean);
+  const unique = [...new Set(list)];
+
+  for (const base of unique) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await fetch(`${base}/health`, { signal: controller.signal });
+      if (res.ok) return base;
+    } catch (_) {
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
 
 function useAudioPlayer() {
   const s = useRef(null);
@@ -496,6 +520,8 @@ export default function App() {
         setRoomName('');
         setIsInCall(false);
         setCallMinimized(false);
+        setLobbies([]);
+        await AsyncStorage.removeItem(STORAGE_KEYS.lobbies).catch(() => {});
 
         let sc = await AsyncStorage.getItem(STORAGE_KEYS.callsign);
         if (!sc) { sc = genCallsign(); await AsyncStorage.setItem(STORAGE_KEYS.callsign, sc); }
@@ -512,8 +538,6 @@ export default function App() {
         if (sa) setAvatar(sa);
         const sc2 = await AsyncStorage.getItem(STORAGE_KEYS.contacts);
         if (sc2) setContacts(JSON.parse(sc2));
-        const sl = await AsyncStorage.getItem(STORAGE_KEYS.lobbies);
-        if (sl) setLobbies(JSON.parse(sl));
         const sg = await AsyncStorage.getItem(STORAGE_KEYS.language);
         if (sg === 'ru' || sg === 'en') setLanguage(sg);
         const sb = await AsyncStorage.getItem(STORAGE_KEYS.blocked);
@@ -527,12 +551,13 @@ export default function App() {
         }
         setThemeLoaded(true);
 
-        const url = await loadSignalUrl();
-        const isOldUrl = !url || url.includes('railway.app') || url.includes('voiceyokproxy-ulg6z7j1.back4.app');
-        const activeUrl = isOldUrl ? DEFAULT_SIGNALING_URL : url;
+        const storedUrl = normalizeSignalUrl(await loadSignalUrl());
+        const preferred = storedUrl || DEFAULT_SIGNALING_URL;
+        const resolved = await findWorkingSignalUrl(preferred);
+        const activeUrl = resolved || preferred;
         await setSignalUrl(activeUrl);
         setSignalUrlInput(activeUrl);
-        setSignalStatus(activeUrl ? 'configured' : 'local');
+        setSignalStatus(resolved ? 'online' : 'configured');
       } catch (e) {
         setThemeLoaded(true);
       }
@@ -580,12 +605,14 @@ export default function App() {
     setRoomName('');
     setRoomMinimized(false);
     setRemoteMicStates({});
+    setLobbies([]);
+    await AsyncStorage.removeItem(STORAGE_KEYS.lobbies).catch(() => {});
   }, [cleanupRoomListeners, roomCode, userCode]);
 
   const startRoomListeners = useCallback(async (roomId) => {
     cleanupRoomListeners();
     setRoomChatMessages([]);
-    const baseUrl = (getSignalUrl() || signalUrlInput || DEFAULT_SIGNALING_URL).trim();
+    const baseUrl = normalizeSignalUrl(getSignalUrl() || signalUrlInput || DEFAULT_SIGNALING_URL);
 
     if (baseUrl) {
       const client = new SignalingClient({
@@ -685,6 +712,23 @@ export default function App() {
     }
   }, [cleanupRoomListeners, myLocalIp, name, signalUrlInput, userCode]);
 
+  // Автопереключение на живой узел при timeout / error
+  useEffect(() => {
+    if (signalStatus !== 'timeout' && signalStatus !== 'error') return;
+    let cancelled = false;
+    const tId = setTimeout(async () => {
+      const current = normalizeSignalUrl(getSignalUrl() || signalUrlInput);
+      const found = await findWorkingSignalUrl(current);
+      if (cancelled || !found || found === current) return;
+      await setSignalUrl(found);
+      setSignalUrlInput(found);
+      setSignalStatus('online');
+      showConnectionToast(`Узел обновлён: ${found}`);
+      if (isInRoom && roomCode) startRoomListeners(roomCode);
+    }, 3000);
+    return () => { cancelled = true; clearTimeout(tId); };
+  }, [signalStatus, signalUrlInput, isInRoom, roomCode, startRoomListeners]);
+
   const startRoomCall = useCallback(async () => {
     setIsInCall(true);
     setCallMinimized(false);
@@ -754,7 +798,9 @@ export default function App() {
 
   const handleSaveSignalUrl = async () => {
     playClick();
-    await setSignalUrl(signalUrlInput);
+    const clean = normalizeSignalUrl(signalUrlInput);
+    await setSignalUrl(clean);
+    setSignalUrlInput(clean);
     const activeUrl = getSignalUrl();
     setSignalStatus(activeUrl ? 'configured' : 'local');
     showConnectionToast(`${t.saved}: ${activeUrl || 'local'}`);
@@ -767,6 +813,13 @@ export default function App() {
     </View>
   ) : null;
 
+  const openLobby = (lobby) => {
+    if (!lobby?.id || !isInRoom || roomCode !== lobby.id) return;
+    playClick();
+    setRoomMinimized(false);
+    setScreen('room');
+  };
+
   const createRoom = async () => {
     const title = newRoomName.trim();
     if (!title) return Alert.alert(t.enterId);
@@ -778,9 +831,7 @@ export default function App() {
       localStreamRef.current = stream;
       try { await fbCreateRoom(roomId, title, user); } catch (_) {}
       const nl = { id: roomId, title, ip: myLocalIp, players: 1, max: 15 };
-      const u = [nl, ...lobbies];
-      setLobbies(u);
-      await AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
+      setLobbies([nl]);
       setRoomCode(roomId);
       setRoomName(title);
       setIsInRoom(true);
@@ -816,11 +867,7 @@ export default function App() {
       await startRoomListeners(code);
       if (signalingClientRef.current) signalingClientRef.current.setLocalStream(stream);
       const nl = { id: code, title: info.roomName || code, ip: myLocalIp, players: 1, max: 15 };
-      setLobbies((prev) => {
-        const u = [nl, ...prev.filter((l) => l.id !== code)];
-        AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
-        return u;
-      });
+      setLobbies([nl]);
     } catch (e) {
       Alert.alert('Ошибка', e.message || 'Не удалось войти');
       if (localStreamRef.current) { localStreamRef.current.getTracks().forEach((x) => x.stop()); localStreamRef.current = null; }
@@ -829,12 +876,7 @@ export default function App() {
 
   const leaveRoom = async () => {
     playClick();
-    const rid = roomCode;
-    if (!rid) { setScreen('main'); return; }
-    const u = lobbies.filter((l) => l.id !== rid);
     await cleanupRoom();
-    setLobbies(u);
-    await AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
     setScreen('main');
   };
 
@@ -1021,6 +1063,11 @@ export default function App() {
     try { await sendPrivateMessage(userCode, activeChat.code, { name, text: finalText, isVoice: false }); } catch (e) { Alert.alert('Ошибка'); }
     if (isUnknown) showConnectionToast(t.requestSent);
   };
+
+  const activeLobbies = useMemo(
+    () => (isInRoom && roomCode ? lobbies.filter((l) => l.id === roomCode) : []),
+    [isInRoom, roomCode, lobbies]
+  );
 
   const callPillEl = isInCall && callMinimized ? (
     <View style={[styles.callPill, { left: callPillPos.x, top: callPillPos.y }]} {...callPillPan.panHandlers}>
@@ -1484,25 +1531,27 @@ export default function App() {
                 </ActionButton>
               </View>
             </View>
-            {lobbies.length === 0 && <Text style={styles.empty}>{t.noRooms}</Text>}
-            {lobbies.map((l) => (
+            {activeLobbies.length === 0 && <Text style={styles.empty}>{t.noRooms}</Text>}
+            {activeLobbies.map((l) => (
               <SurfaceCard key={l.id} glass={theme.glass} intensity={theme.blur} style={styles.flatGroup}>
-                <View style={styles.rowItem}>
+                <TouchableOpacity style={styles.rowItem} activeOpacity={0.75} onPress={() => openLobby(l)}>
                   <View style={styles.roomIconBox}>
                     <Ionicons name="game-controller" size={20} color={colors.primary} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{l.title}</Text>
-                    <Text style={styles.rowSub}>{l.players}/{l.max} · {l.id}</Text>
+                    <Text style={styles.rowSub}>{roomParticipants.length || l.players}/{l.max} · {l.id}</Text>
                   </View>
-                  <TouchableOpacity style={styles.delBtn} onPress={() => {
-                    const u = lobbies.filter((x) => x.id !== l.id);
-                    setLobbies(u);
-                    AsyncStorage.setItem(STORAGE_KEYS.lobbies, JSON.stringify(u));
-                  }}>
+                  <TouchableOpacity
+                    style={styles.delBtn}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      leaveRoom();
+                    }}
+                  >
                     <Ionicons name="trash" size={18} color="#fff" />
                   </TouchableOpacity>
-                </View>
+                </TouchableOpacity>
               </SurfaceCard>
             ))}
           </ScrollView>
