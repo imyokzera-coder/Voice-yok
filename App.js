@@ -36,7 +36,7 @@ import {
 globalThis.__WEBRTC__ = { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate };
 globalThis.__MEDIA_DEVICES__ = mediaDevices;
 
-const DEFAULT_SIGNALING_URL = 'https://voiceyokproxy-ulg6z7j1.back4.app';
+const DEFAULT_SIGNALING_URL = 'https://voiceyokproxy-22tuvse4.back4.app';
 
 const { width, height } = Dimensions.get('window');
 const CLICK_SOUND = require('./assets/click.mp3');
@@ -371,7 +371,7 @@ export default function App() {
   const [searchId, setSearchId] = useState('');
   const [isInCall, setIsInCall] = useState(false);
   const [callMinimized, setCallMinimized] = useState(false);
-  const [callPillPos, setCallPillPos] = useState({ x: 24, y: 190 });
+  const [callPillPos, setCallPillPos] = useState({ x: 24, y: 235 });
   const [roomMinimized, setRoomMinimized] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [myMicOn, setMyMicOn] = useState(true);
@@ -389,6 +389,7 @@ export default function App() {
   const [participantsExpanded, setParticipantsExpanded] = useState(true);
   const [remoteMicStates, setRemoteMicStates] = useState({});
   const [remoteStreams, setRemoteStreams] = useState({});
+  const [connStates, setConnStates] = useState({});
 
   const colors = useMemo(() => themeToColors(theme), [theme]);
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -417,7 +418,7 @@ export default function App() {
   const callTimer = useRef(null);
   const isMounted = useRef(true);
   const isRecordingRef = useRef(false);
-  const callPillDrag = useRef({ startX: 0, startY: 0, curX: 24, curY: 190 });
+  const callPillDrag = useRef({ startX: 0, startY: 0, curX: 24, curY: 235 });
 
   const callPillPan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -527,7 +528,8 @@ export default function App() {
         setThemeLoaded(true);
 
         const url = await loadSignalUrl();
-        const activeUrl = url && url.includes('railway.app') ? DEFAULT_SIGNALING_URL : (url || DEFAULT_SIGNALING_URL);
+        const isOldUrl = !url || url.includes('railway.app') || url.includes('voiceyokproxy-ulg6z7j1.back4.app');
+        const activeUrl = isOldUrl ? DEFAULT_SIGNALING_URL : url;
         await setSignalUrl(activeUrl);
         setSignalUrlInput(activeUrl);
         setSignalStatus(activeUrl ? 'configured' : 'local');
@@ -570,6 +572,7 @@ export default function App() {
     setRoomParticipants([]);
     setRoomChatMessages([]);
     setRemoteStreams({});
+    setConnStates({});
     setIsInRoom(false);
     setIsInCall(false);
     setCallMinimized(false);
@@ -634,6 +637,10 @@ export default function App() {
           if (!isMounted.current) return;
           setRemoteMicStates((prev) => ({ ...prev, [fromId]: micOn }));
         },
+        onConnState: (remoteId, st) => {
+          if (!isMounted.current) return;
+          setConnStates((prev) => ({ ...prev, [remoteId]: st }));
+        },
       });
     } else {
       try {
@@ -697,9 +704,10 @@ export default function App() {
       const client = signalingClientRef.current;
       if (client) {
         client.setLocalStream(localStreamRef.current);
+        await client.sendMicState(myMicOn);
         for (const p of roomParticipants) {
           const remoteId = p.peerId || p.id;
-          if (remoteId && remoteId !== userCode) {
+          if (remoteId && remoteId !== userCode && String(userCode) < String(remoteId)) {
             await client.callPeer(remoteId, localStreamRef.current, RTCPeerConnection, RTCSessionDescription);
           }
         }
@@ -854,7 +862,7 @@ export default function App() {
       try { localStreamRef.current.getAudioTracks().forEach((x) => { x.enabled = n; }); } catch (e) {}
     }
     if (signalingClientRef.current) {
-      try { signalingClientRef.current.sendSignal(null, 'micState', { from: userCode, micOn: n }); } catch (e) {}
+      signalingClientRef.current.sendMicState(n);
     } else if (roomCode) {
       try { sendSignal(roomCode, userCode, { type: 'micState', from: userCode, micOn: n }); } catch (e) {}
     }
@@ -1183,13 +1191,14 @@ export default function App() {
           </SurfaceCard>
           {others.map((p) => {
             const pid = p.peerId || p.id;
+            const cs = connStates[pid]?.connectionState || 'new';
             return (
               <SurfaceCard key={pid} glass={theme.glass} intensity={theme.blur} style={styles.callCard}>
                 <View style={{ padding: 14, gap: 6 }}>
                   <Text style={styles.rowTitle}>{p.name}</Text>
                   <Text style={styles.rowSub}>{p.callsign || '—'}</Text>
-                  <Text style={{ color: remoteMicStates[pid] !== false ? colors.green : colors.red, fontSize: 12 }}>
-                    {remoteStreams[pid] ? 'Аудио ок · ' : ''}{remoteMicStates[pid] !== false ? t.micOn : t.micOff}
+                  <Text style={{ color: cs === 'connected' ? colors.green : colors.muted, fontSize: 12 }}>
+                    {cs} · {remoteStreams[pid] ? 'audio' : 'no-audio'} · {remoteMicStates[pid] !== false ? t.micOn : t.micOff}
                   </Text>
                 </View>
               </SurfaceCard>
