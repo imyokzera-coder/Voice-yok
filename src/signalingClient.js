@@ -1,4 +1,4 @@
-const DEFAULT_BASE_URL = 'https://voiceyokproxy-ulg6z7j1.back4.app';
+const DEFAULT_BASE_URL = 'https://voiceyokproxy-22tuvse4.back4.app';
 
 function fetchWithTimeout(url, options = {}, timeoutMs = 3500) {
   const controller = new AbortController();
@@ -36,6 +36,7 @@ export class SignalingClient {
     this.onChatMessage = null;
     this.onMicState = null;
     this.onStatusChange = null;
+    this.onConnState = null;
     this._seenChatIds = new Set();
   }
 
@@ -91,6 +92,12 @@ export class SignalingClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ roomId: this.roomId, from: this.peerId, to, type, payload }),
     });
+  }
+
+  async sendMicState(micOn) {
+    try {
+      await this.sendSignal(null, 'micState', { from: this.peerId, micOn: Boolean(micOn) });
+    } catch (_) {}
   }
 
   async sendChatMessage(text) {
@@ -159,12 +166,13 @@ export class SignalingClient {
     }
   }
 
-  startLoops({ onPeers, onRemoteStream, onChatMessage, onMicState, onStatusChange } = {}) {
+  startLoops({ onPeers, onRemoteStream, onChatMessage, onMicState, onStatusChange, onConnState } = {}) {
     this.onPeers = onPeers || this.onPeers;
     this.onRemoteStream = onRemoteStream || this.onRemoteStream;
     this.onChatMessage = onChatMessage || this.onChatMessage;
     this.onMicState = onMicState || this.onMicState;
     this.onStatusChange = onStatusChange || this.onStatusChange;
+    this.onConnState = onConnState || this.onConnState;
 
     this.join().catch(() => {});
     this.fetchState().catch(() => {});
@@ -176,7 +184,7 @@ export class SignalingClient {
       if (this._failCount >= 3) return;
       this.fetchState().catch(() => {});
     }, 2500);
-    this.pollTimer = setInterval(() => this.pollSignals().catch(() => {}), 900);
+    this.pollTimer = setInterval(() => this.pollSignals().catch(() => {}), 800);
     this.chatTimer = setInterval(() => this.pollChat().catch(() => {}), 1000);
   }
 
@@ -207,6 +215,22 @@ export class SignalingClient {
         this.sendSignal(remotePeerId, 'ice', e.candidate).catch(() => {});
       }
     };
+
+    const reportState = () => {
+      this.onConnState?.(remotePeerId, {
+        connectionState: pc.connectionState || 'new',
+        iceConnectionState: pc.iceConnectionState || 'new',
+      });
+    };
+
+    pc.onconnectionstatechange = () => {
+      reportState();
+      if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        try { pc.close(); } catch (_) {}
+        this.pcs.delete(remotePeerId);
+      }
+    };
+    pc.oniceconnectionstatechange = reportState;
 
     pc.ontrack = (e) => {
       const stream = e.streams?.[0];
@@ -242,7 +266,7 @@ export class SignalingClient {
     if (!from || from === this.peerId) return;
 
     if (type === 'micState') {
-      this.onMicState?.(payload?.from || from, payload?.micOn);
+      this.onMicState?.(payload?.from || from, Boolean(payload?.micOn));
       return;
     }
 
@@ -250,15 +274,22 @@ export class SignalingClient {
     if (!RTCPeerConnection) return;
 
     const pc = this.getOrCreatePC(from, RTCPeerConnection);
+    const polite = String(this.peerId) > String(from);
 
     if (type === 'offer') {
-      if (pc.signalingState !== 'stable') return;
+      const offerCollision = pc.signalingState !== 'stable';
+      if (offerCollision && !polite) return;
+      if (offerCollision) {
+        try { await pc.setLocalDescription({ type: 'rollback' }); } catch (_) {}
+      }
+
       if (!this.localStream && globalThis.__MEDIA_DEVICES__) {
         try {
           const s = await globalThis.__MEDIA_DEVICES__.getUserMedia({ audio: true, video: false });
           this.setLocalStream(s);
         } catch (_) {}
       }
+
       await pc.setRemoteDescription(new RTCSessionDescription(payload));
       await this.flushCandidates(from, pc, RTCIceCandidate);
       const answer = await pc.createAnswer();
